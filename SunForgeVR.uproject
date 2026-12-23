@@ -1,0 +1,19 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "悬炉铸日 | SunForge VR",
+    "Modules": [
+        {
+            "Name": "SunForgeVR",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        }
+    ],
+    "Plugins": [
+        { "Name": "XRBase", "Enabled": true },
+        { "Name": "OpenXR", "Enabled": true },
+        { "Name": "OpenXRHandTracking", "Enabled": true },
+        { "Name": "AndroidFileServer", "Enabled": false }
+    ]
+}
