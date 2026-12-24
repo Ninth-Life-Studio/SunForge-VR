@@ -14,6 +14,21 @@
 - `ASunForgeGameMode` 默认生成 `ASunForgePawn`。相机跟随头显，使用 Local 追踪原点。关卡中的 PlayerStart 表示初始视点，当前高度为 160 厘米。
 - 已启用 OpenXR 和 OpenXRHandTracking。Android 目标使用 ARM64、Vulkan 和移动多视图。
 
+## 工程目录
+
+资源按剧本中的地点归档。同一地点的不同章节共用一套场景资源。下表路径都相对于 `Content/SunForgeVR/`，随资源交付按需创建。
+
+| 目录 | 用途 |
+| --- | --- |
+| `Maps/` | 启动和测试关卡，保留现有的 `L_Startup.umap` |
+| `Scenes/Forge/` | 天宫·铸日台，包括九柱、悬炉和白金云纹 UI |
+| `Scenes/FrostCavern/` | 人间·寒渊洞，包括寒泉、冰棱和寒冰 UI |
+| `Shared/` | 跨场景共用的资源，如物品提示控件、字体和手势示范 |
+
+场景内按 `Maps`、`Art`、`Interaction`、`UI`、`Audio`、`VFX`、`Sequences` 分类。美术模型放在 `Art/Meshes/`，交互蓝图放在 `Interaction/`。C++ 代码在 `Source/SunForgeVR/` 按功能组织。
+
+新增或移动资源前，请查阅[工程目录规范](Docs/ProjectStructure.md)中的引用规则和美术交付示例。
+
 ## 在 PICO 4 上测试
 
 1. 在头显的系统设置里打开手势追踪，启动 **SunForge VR**。如果系统询问是否允许追踪双手，选择允许。
