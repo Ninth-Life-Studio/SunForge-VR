@@ -1,0 +1,83 @@
+// A single, continuous cloud sea below the path. The three entrance faces
+// of MakeMist meet, so each pixel integrates one volume exactly once.
+// Anchor all samples to world position. Never jitter per eye or per frame.
+float side=BankID.y*2.-1.;
+float3 dir=ray;
+dir.y*=side;
+float3 first=ProxyPos.xyz-PortalCentre.rgb+float3(-6.5,0.,172.);
+first.y*=side;
+float3 eyeLocal=first-dir*entryRange;
+float3 invD=1./max(float3(.0001,.0001,.0001),float3(dir.xy,-dir.z));
+float3 limits=(float3(2580.,2370.,400.)-first*float3(1.,1.,-1.))*invD;
+float span=min(limits.x,min(limits.y,limits.z));
+// At the mouth of the bridge the waterline of the cloud layer follows
+// the stone terrace as it widens. Clip even if the depth attachment is absent.
+float flare=.48*dir.x-dir.y;
+span=min(span,(148.+.48*(eyeLocal.x-1220.)-eyeLocal.y<0. && flare>.0001)
+    ? (first.y-148.-.48*(first.x-1220.))/max(.0001,flare) : span);
+float down=.05*dir.x-dir.z;
+float cap=first.x*.05-9.-first.z;
+span=min(span,(266.-cap)/max(.0001,down));
+[branch] if(span<=.05 || entryRange>=stopRange || down<=0.) return float4(0.,0.,0.,0.);
+
+float2 wind=frac(timeS*float2(.015,-.012));
+float2 counter=frac(timeS*float2(-.012,.019));
+float3 sampleStep=dir*span;
+float3 sum=0.;
+half tr=1.;
+float previous=0.;
+// Uneven spacing concentrates samples near the billowing, backlit crest.
+// Opaque depth only rejects samples. It never moves the earlier ones.
+[unroll] for(int j=0;j<6;++j)
+{
+    float u=(float(j)+1.)/6.;
+    float next=u*(.5+.5*u);
+    float t=lerp(previous,next,.48);
+    float lengthCm=(next-previous)*span;
+    previous=next;
+    float distanceToSurface=(stopRange-entryRange)-t*span;
+    float3 cell=first+sampleStep*t;
+    float width=cell.y-148.-.48*max(0.,cell.x-1220.);
+    float top=cap+down*span*t;
+    half edge=smoothstep(0.,51.,width)*smoothstep(0.,82.,cell.x-178.);
+    edge*=smoothstep(0.,23.,top)*smoothstep(2.,26.,distanceToSurface);
+    edge*=smoothstep(0.,245.,2580.-cell.x)*smoothstep(0.,310.,2370.-cell.y);
+    // A broad, cooler shadow between sunlit towers, with smaller clouds
+    // rolling in the opposite direction across their flanks.
+    float2 world=cell.xy*float2(.00148,.00148*side);
+    half4 flow=Texture2DSampleLevel(FlowTex,FlowTexSampler,
+        world*.76+top*float2(.00082,-.0012)+wind,1.65);
+    float3 p=float3(world+.115*(flow.ga-.5)+counter,.799-top*.00296);
+    p.z+=(flow.r-.51)*.27+(flow.a-.48)*.31;
+    p.xy+=.134*(flow.br-.5)*(p.z-.47);
+    p.z=clamp(p.z,.014,.977);
+    half4 v=Texture3DSampleLevel(Density,DensitySampler,p,0.);
+    half extinction=saturate(v.r*.97+.25*(flow.g-.51)-.041)*edge;
+    half alpha=1.-exp2(-extinction*min(lengthCm,94.)*.032);
+    half lightPath=saturate(v.g*.82+v.b*.31);
+    half crest=v.g*v.g*(1.-v.r*.56);
+    half3 ambient=lerp(half3(.072,.054,.085),half3(.385,.213,.174),v.b);
+    half3 beam=half3(.93,.428,.126)*(.39*lightPath+.73*crest);
+    half3 local=ambient+beam;
+    local*=.67+.38*flow.r+.25*v.a;
+    local+=half3(.172,.098,.038)*lightPath*flow.b;
+    local=lerp(local,half3(.765,.371,.163),.35*smoothstep(900.,2550.,cell.x));
+    sum+=tr*alpha*local;
+    tr*=1.-alpha;
+}
+float a=1.-tr;
+float3 billows=sum/max(.001,a);
+// A grazing ray through the far bank spans metres per sample. Fade into
+// the lower sky at that range instead of drawing thin, bright terraces.
+a*=1.-smoothstep(755.,1640.,entryRange);
+a*=smoothstep(.061,.19,down);
+float3 col=billows;
+// Scatter the same warm light under the bridge. Keep the depths cool
+// while the exposed crest picks up light from the high rim of the sun.
+float sfLight=smoothstep(.09,.89,Dawn.r)*sfLit;
+float3 sfCold=(dot(col,float3(.3,.58,.12))*float3(.078,.145,.27)+float3(.003,.006,.016))*(1.-.45*Dawn.g);
+col=lerp(sfCold,col,sfLight);
+float sfTop=saturate(dot(billows,float3(.70,.20,.10)));
+float sfForward=saturate(dot(ray,sfIncident));
+col+=sfRadiance*sfSun*sfTop*sfTop*(.24+.44*sfForward);
+return float4(lerp(col,float3(1.,.76,.406),wash*.74+light*.12),a);

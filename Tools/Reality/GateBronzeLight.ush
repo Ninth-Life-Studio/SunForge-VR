@@ -1,0 +1,20 @@
+// Add the daylight from beyond the threshold to the original room lighting.
+// The active casting remains physically shaded by the room during the knock.
+float3 sfAddition=0.;
+[branch] if(sfSun>.00001)
+{
+    float sfNL=dot(sfNormal,sfIncident);
+    float sfNV=saturate(dot(sfNormal,sfView));
+    float sfSide=smoothstep(-.21,.31,sfNL);
+    float sfDiffuse=saturate(sfNL+.085)*sfSide;
+    float sfRim=pow(1.-sfNV,3.)*sfSide;
+    float sfReflect=saturate(dot(reflect(-sfView,sfNormal),sfIncident));
+    float sfShine=pow(sfReflect,lerp(9.,25.,sfFinish))*sfSide;
+    float sfMottle=saturate(dot(sfBase,float3(1.3,1.15,.55)));
+    float sfSurface=sfAccess*(.32+.50*sfMottle+.22*sfFinish);
+    float3 sfMetal=lerp(float3(1.,.83,.63),float3(1.,.75,.34),sfFinish);
+    float3 sfHit=sfBase*(sfDiffuse*1.54+.09*saturate(sfNormal.z+.5))
+        +sfSurface*sfMetal*(.15*sfDiffuse+.32*sfRim+.65*sfShine);
+    // Thin warm bounce from the sunlit path reaches the undersides of the relief.
+    sfAddition=sfRadiance*sfSun*(sfHit+.021*sfSurface*saturate(.56-sfNormal.z));
+}

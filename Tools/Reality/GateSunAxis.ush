@@ -1,0 +1,5 @@
+float sfMorning = saturate(Dawn.r);
+float sfDeath = saturate(Dawn.g);
+float sfLift = sfMorning*(.75 + sfMorning*(1.5-1.25*sfMorning));
+float sfAltitude = lerp(-.1291544,.4276057,sfLift); // -7.4 to +24.5 deg
+float3 sfAxis = float3(cos(sfAltitude),0.,sin(sfAltitude));

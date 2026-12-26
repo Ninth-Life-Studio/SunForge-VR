@@ -1,0 +1,88 @@
+// A separate high-altitude stratum. The wind varies with height and the
+// upper surface shears against the lower one. Preserve the distant skyline.
+{
+    float radiusToSun = length(ray - sfAxis);
+    float aroundSun=lerp(smoothstep(.218,.372,radiusToSun),1.,smoothstep(.13,.79,sfDeath));
+    float skyMix=smoothstep(.105,.219,ray.z)*aroundSun;
+    [branch] if(skyMix>.001 && keep>.0)
+    {
+        float2 slope=ray.xy/max(ray.z,.134);
+        float2 wind=frac(float2(-.013,.021)*timeS);
+        float2 drift=frac(float2(.008,-.008)*timeS);
+        float2 st=slope*float2(.246,.182)+eye.xy*.000016;
+        float4 curl=Texture2DSampleLevel(FlowTex,FlowTexSampler,st*.83+wind,1.0);
+        float4 strands=Texture2DSampleLevel(FlowTex,FlowTexSampler,st*float2(2.71,.98)+drift+.122*curl.rg,1.12);
+        float veil=saturate((strands.r-.37)*1.77+(curl.r-.5)*.85);
+        float3 hazeTint=lerp(float3(.83,.334,.138),float3(.256,.225,.219),saturate(ray.z));
+        col=lerp(col,hazeTint,skyMix*veil*.82);
+        float3 scatter=0.;
+        float tr=1.;
+        [unroll] for(int k=0;k<2;++k)
+        {
+            float altitude=.361+.296*float(k);
+            float2 xy=st*(1.+altitude*.48)+float2(.4,.14);
+            float4 flow=Texture2DSampleLevel(FlowTex,FlowTexSampler,xy*1.3+wind+altitude*.23,1.);
+            float3 p=float3(xy,altitude);
+            p.xy+=.03*(curl.rb-.5)+.094*(flow.gr-.5);
+            p.z+=(flow.a-.4)*.18+(strands.r-.45)*.16;
+            float4 d=Texture3DSampleLevel(Density,DensitySampler,p,0.);
+            float a=saturate(d.r*.86 - .142 + (flow.r-.52)*.28);
+            a=a*(2.-a); // optical depth of two thin strata
+            float hot=saturate((.69-d.b)*.88+(.52-flow.g)*.12);
+            float3 lightCloud = lerp(float3(.042,.034,.059),float3(1.,.544,.217),saturate(d.g*1.3+.25*d.b+.17*flow.b));
+            lightCloud*=1.-hot*.24;
+            scatter+=tr*a*lightCloud;
+            tr*=1.-a;
+        }
+        float3 lit=col*tr+scatter;
+        col=lerp(col,lit,skyMix*.8);
+        // Foreshorten high cirrus towards the amber horizon.
+        float2 shear=float2(ray.y*.39,ray.z*2.-.20*ray.y*ray.y);
+        float4 stria=Texture2DSampleLevel(FlowTex,FlowTexSampler,shear+drift+.13*curl.rg,1.);
+        float column=stria.r*.52+stria.g*.25+curl.g*.23;
+        float feather=smoothstep(.42,.72,column)*(1.-smoothstep(.66,.915,column));
+        float3 silver=lerp(float3(.96,.438,.16),float3(.51,.279,.161),smoothstep(.26,.78,ray.z));
+        col=lerp(col,silver,feather*skyMix*.53);
+    }
+}
+
+// Grade the two cloud layers and painted distance together. The horizon
+// catches the light before the upper sky. Keep the moving solar core hot.
+{
+    float luma = dot(col,float3(.30,.58,.12));
+    float3 cold = (float3(.003,.006,.016) + float3(.078,.145,.27)*luma)
+        * (1.-.45*sfDeath);
+    float3 horizonDelta = ray - float3(.992,0.,.126);
+    float band = saturate(1.-dot(horizonDelta,horizonDelta*float3(1.,1.9,9.)));
+    float dawnGlow = band*band * smoothstep(.0,.35,sfMorning) * (1.-smoothstep(.0,.58,sfDeath));
+    float3 twilight = cold + float3(.66,.112,.033) * (dawnGlow+.42*sfAfterglow)*luma;
+    col = lerp(twilight,col,max(sfDay,sfFire));
+    // Keep first light warm while the palace and clouds are still blue.
+    col += (1.-col)*sfRoofLight;
+}
+
+// Secondary roofs share the painted hall's perspective. The central ridge
+// casts a longer shadow over its lower storey than over the outer pavilions.
+[branch] if (ray.x>.805 && sfHall.y>519. && sfHall.y<573.
+             && abs(sfHall.x-763.)<227. && sfDeath<.8)
+{
+    float xWing=abs(sfHall.x-763.);
+    float wingDx=saturate((abs(xWing-174.)-12.)/27.);
+    float wingY=532.+11.1*wingDx*(2.-wingDx);
+    float wingDy=sfHall.y-wingY;
+    float tip=1.-smoothstep(36.,42.,abs(xWing-174.));
+    float litEave=tip*(1.-smoothstep(.2,1.28+.54*sfTexelSpan,abs(wingDy-.6)));
+    float sloping=tip*smoothstep(-.9,1.,wingDy)*(1.-smoothstep(540.,547.,sfHall.y));
+    float wingSun=smoothstep(-.053,.144,sfAltitude)*(1.-smoothstep(.19,.46,sfAltitude));
+    float tile=1.-smoothstep(.43,.98,FrontSky.r);
+    float3 wingLit=float3(.59,.312,.106)*litEave*tile;
+    wingLit+=float3(.149,.047,.009)*sloping*(.55+FrontSky.g)*tile;
+    float hallSlope=saturate((xWing-84.)/35.);
+    float hallY=526.5+7.1*hallSlope*(2.-hallSlope);
+    float upper=smoothstep(84.,102.,xWing)*(1.-smoothstep(116.,123.,xWing));
+    float hallDy=sfHall.y-hallY;
+    float sideGlow=upper*exp2(-abs(hallDy)*.74);
+    float lower=smoothstep(.013,.226,sfAltitude)*(1.-smoothstep(.30,.60,sfAltitude));
+    float3 edges=wingLit*wingSun+float3(.31,.124,.028)*sideGlow*lower;
+    col+=(1.-saturate(col))*edges*(1.-smoothstep(.02,.75,sfDeath));
+}

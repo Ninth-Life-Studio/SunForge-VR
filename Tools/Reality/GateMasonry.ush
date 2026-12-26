@@ -1,0 +1,87 @@
+// A continuous shaft wrap and different weathering coordinates per dressed flag.
+float stair=step(1.55,Finish.x);
+float materialID=Finish.x-2.*stair;
+float metal=smoothstep(.09,.47,materialID);
+float gilt=smoothstep(.60,.96,materialID);
+float ao=saturate(Finish.y);
+float2 slabUV=Coords.xy*float2(.55,.60);
+float3 surface=Texture2DSample(Slab,SlabSampler,slabUV).rgb;
+float2 reliefUV=Coords.xy*float2(1.098,1.072);
+float3 scroll=Texture2DSample(Relief,ReliefSampler,reliefUV).rgb;
+float4 patina=Texture2DSample(Alloy,AlloySampler,Coords.xy*.696);
+float3 N=normalize(SurfaceN.xyz);
+N*=dot(N,ray)>.0 ? -1. : 1.;
+float wear=patina.r*.42+patina.g*.31+patina.a*.095+patina.b*.175;
+float3 iron=lerp(float3(.056,.178,.145),float3(.34,.165,.041),smoothstep(.22,.68,wear));
+float3 stone=Stone.rgb*(.081+min(1.39,surface*5.97))*float3(1.04,.963,.916);
+float3 glint=Stone.rgb*lerp(.375,.975,wear)*float3(1.,.846,.674);
+float3 metalBase=glint*(.4+surface.g*4.45)+iron*(.34-.29*gilt)*ao;
+float raised=saturate((scroll.r-scroll.b)*4.5);
+float3 chased=scroll*(.225+2.76*Stone.rgb)*float3(1.05,1.,.875);
+float3 carved=lerp(chased,stone,.183+.15*patina.g);
+float3 col=lerp(lerp(carved,stone,stair),metalBase,metal);
+float sfUp=saturate(N.z);
+float sfNdotV=saturate(dot(N,-ray));
+float sfNdotL=dot(N,sfIncident);
+float sfWrap=smoothstep(-.22,.32,sfNdotL);
+float sfFace=sfWrap*saturate(sfNdotL+.08);
+float sfSilhouette=pow(1.-sfNdotV,3.)*sfWrap;
+float sfSlab=stair*(1.-metal);
+float sfSky=saturate(.51+.49*N.z);
+float sfShelter=ao*(.64+.36*ao);
+float3 sfBase=col;
+float sfLuma=dot(sfBase,float3(.30,.58,.12));
+float3 sfNight=(float3(.003,.006,.016)+sfLuma*float3(.082,.146,.275))*(1.-.45*sfDeath);
+// Diffuse sky from above and reflected light from the bright court. These
+// give the back of each shaft curvature without painting the shaded side gold.
+float sfInside=-N.y*clamp(sfPoint.y*.012,-1.,1.);
+float sfOpenSky=saturate(.44+.55*N.z+.18*sfInside);
+float3 sfFill=sfBase*float3(.41,.47,.56)*(.35+.94*sfOpenSky)
+             +float3(.009,.015,.027)*sfSky*sfSky*sfShelter;
+float3 sfBounce=sfRadiance*(sfBase*.106+.016)*sfShelter
+               *saturate(.5+.57*sfInside+.26*N.z);
+col=lerp(sfNight,sfFill,sfAir)+sfBounce*sfAir;
+// The next riser or newel occludes the disc. The umbra contracts towards
+// the vertical joint as the sun climbs. A partial disc gives a soft contact.
+float sfBlockDistance=max(1.,SunBlock.x);
+float sfUpper=sfAxis.z-sfAxis.x*SunBlock.y/sfBlockDistance;
+float sfShadow=lerp(1.,smoothstep(-.205,.182,sfUpper),saturate(SunBlock.y*.85));
+float sfFlux=sfSun*sfShadow*sfShelter;
+float3 sfDye=lerp(float3(1.,.91,.806),float3(1.,.819,.514),metal);
+float sfTexture=lerp(.72,1.34,saturate(.58*wear+.34*surface.g*4.6));
+float3 sfMatte=sfBase*(1.63+.42*sfSlab)*sfFace;
+// Rough stone reflects a broad, broken path; polished metal catches a
+// narrower moving image. Use the reflected view ray, stable at opposition.
+float sfR=saturate(dot(reflect(ray,N),sfIncident));
+float sfHighlight=pow(sfR,lerp(11.,26.,metal))*sfWrap;
+float sfSkyEdge=smoothstep(-.24,.23,sfNdotL)*pow(1.-sfNdotV,4.);
+float sfGloss=lerp(.079,.65,metal)+.17*gilt+.10*raised*(1.-stair);
+float sfStoneReflection=sfSlab*sfUp*(.077+.19*saturate(surface.r*3.7));
+float sfSpec=sfHighlight*(sfGloss+sfStoneReflection);
+float sfEdgeLight=(.11+.21*metal+.06*gilt)*sfSilhouette+.049*sfSkyEdge;
+float3 sfDirect=sfMatte+sfDye*sfTexture*(sfSpec+sfEdgeLight+.116*metal*sfFace);
+// Broad reflected sky on the coils, post caps and the sunward flank of
+// each column. Leave the underside dark and blur the metal response at grazing.
+float sfCurvature=smoothstep(-.82,.44,sfNdotL+.26*sfInside);
+float sfSideLight=sfCurvature*sfCurvature;
+float3 sfReflected=reflect(ray,N);
+float sfHazeBand=sfReflected.z-sfIncident.z;
+float sfSkyReflection=exp2(-sfHazeBand*sfHazeBand*5.2)
+                      *saturate(.53+.47*sfReflected.x-.19*sfReflected.y*clamp(sfPoint.y*.012,-1.,1.));
+float sfBronze=metal*sfSkyReflection*saturate(.86+N.z);
+float3 sfRake=(sfBase*.42+sfDye*(.049+.146*metal))*sfSideLight
+              +sfDye*metal*(.033+.14*gilt)*sfOpenSky*sfOpenSky
+              +sfDye*(.21+.21*gilt)*sfBronze;
+col+=sfRadiance*sfFlux*(sfDirect+sfRake*sfTexture*(1.-.75*sfSlab));
+// Aerial perspective increases with the real distance, not camera yaw.
+float distanceCm=length(StonePos.xyz-EyePos.xyz);
+float haze=.021*smoothstep(380.,1490.,distanceCm)+.37*smoothstep(1100.,3670.,distanceCm);
+float3 sfMist=lerp(float3(.021,.038,.072),float3(.822,.361,.143),sfAir);
+col=lerp(col,sfMist,haze*(.43+.57*sfLit));
+float pool=1.-smoothstep(-237.,-9.,sfPoint.z);
+col=lerp(col,lerp(float3(.008,.012,.025),float3(.238,.155,.138),sfAir),pool*.92);
+float alongRail=smoothstep(164.,275.,sfPoint.x)*(1.-smoothstep(1180.,1350.,sfPoint.x));
+float corner=smoothstep(68.,95.,abs(sfPoint.y))*(1.-smoothstep(95.,99.,abs(sfPoint.y)));
+col*=1.-.33*alongRail*corner*sfUp;
+float hinge=length(float2(sfPoint.x+8.,abs(sfPoint.y)-144.)/float2(51.,49.));
+col*=1.-.48*(1.-smoothstep(.35,1.36,hinge))*sfUp;

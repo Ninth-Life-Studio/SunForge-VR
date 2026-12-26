@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悬炉铸日 · 物品提示 v1.0</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--accent:#f1d298;--muted:#a7b7bf;--edge:#324149}
+body{margin:0;background:#0c151a;color:#e6eaec;font:15px/1.55 "Microsoft YaHei",sans-serif}
+body[data-scene=spring]{--accent:#a6e3ff;--edge:#2f4557;background:#0b151e}
+main{width:min(94vw,max(760px,calc((100dvh - 204px)*1.7513)),1680px);margin:auto}
+header,.brand,nav,.bar,footer{display:flex;align-items:center;gap:12px}
+header,footer{justify-content:space-between}
+header{min-height:78px}
+.brand{gap:9px;color:var(--accent)}
+h1{margin:0;font:700 23px/1.4 "Noto Serif SC",SimSun,serif;letter-spacing:.04em}
+.approved{padding-left:14px;margin-left:4px;border-left:1px solid var(--edge);color:#92d9bd;font-size:13px}
+.approved::before{content:"✓";margin-right:5px}
+button{font:inherit;color:var(--muted);background:none;cursor:pointer;border:1px solid transparent;padding:7px 13px;border-radius:4px;white-space:nowrap}
+button:hover{color:white}
+button[aria-pressed=true]{border-color:color-mix(in srgb,var(--accent),transparent 55%);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stage{position:relative}
+canvas{display:block;width:100%;height:auto;aspect-ratio:2000/1142;object-fit:contain;background:#06101a}
+canvas:fullscreen{width:100vw;height:100vh}
+#starting{position:absolute;inset:0;display:grid;place-content:center;color:#c8d4db;padding:1rem}
+.bar{padding:12px 0}
+#play{color:var(--accent);border:1px solid var(--edge);min-width:78px}
+input{flex:1;min-width:24px;margin:0;accent-color:var(--accent);cursor:pointer}
+#clock{font:15px Consolas,monospace;color:var(--muted);white-space:nowrap}
+footer{padding:13px 0;border-top:1px solid var(--edge);font-size:13px;color:var(--muted)}
+#item{color:var(--accent)}
+footer span:last-child{white-space:nowrap}
+@media(max-width:790px){
+ header{flex-direction:column;padding:14px 0;gap:8px}
+ .brand{gap:6px}h1{font-size:clamp(16px,4.8vw,21px)}.brand svg{width:32px;height:32px}
+ .approved{font-size:12px;padding-left:9px}.bar{gap:6px}button{font-size:13px;padding:6px 9px}
+ #play{min-width:52px}#clock{font-size:12px}footer{font-size:12px}
+}
+@media(max-width:470px){
+ .bar{display:grid;grid-template-columns:auto auto 1fr auto}
+ input{grid-area:1/1/2/-1;width:100%;min-height:26px}
+ #clock{text-align:center}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand">
+  <svg viewBox="-40 -40 80 80" width="46" height="46" fill="none" stroke="currentColor" aria-hidden="true">
+   <circle r="29"/><circle r="22" stroke-width="2"/><ellipse rx="37" ry="12" transform="rotate(-32)"/>
+   <path fill="currentColor" d="M0 -15Q1 -2 12 0Q1 2 0 15Q-1 2 -12 0Q-1 -2 0 -15Z"/>
+  </svg>
+  <h1>悬炉铸日 · 物品提示 v1.0</h1><span class="approved">已确认</span>
+ </div>
+ <nav aria-label="物品场景">
+  <button data-scene="forge" aria-pressed="true">天宫 · 铸日台</button>
+  <button data-scene="spring" aria-pressed="false">人间 · 寒渊洞</button>
+ </nav>
+</header>
+<div class="stage">
+ <canvas id="screen" width="2000" height="1142" aria-label="获得物品动效"></canvas>
+ <div id="starting" role="status">正在载入物品提示…</div>
+</div>
+<section class="bar" aria-label="播放控制">
+ <button id="play" disabled>暂停</button>
+ <button id="restart" aria-label="重播当前场景">重播</button>
+ <input id="seek" type="range" min="0" max="5.46" step="0.01" value="0" aria-label="当前场景播放时间（秒）">
+ <span id="clock">0.00 / 5.46 s</span>
+ <button id="enlarge">全屏</button>
+</section>
+<footer>
+ <span><span id="intro">流云汇拢</span>　·　<span id="item">获得悬炉器样</span>　·　<span id="out">随风散开</span></span>
+ <span>双场景循环</span>
+</footer>
+</main>
+<script src="items.js"></script>
+<script>
+(async () => {
+  const el=id=>document.getElementById(id), canvas=el('screen');
+  const ctx=canvas.getContext('2d',{alpha:false});
+  const [atlas,forge,spring]=await Promise.all([
+    getArt('rewards.png'),getArt('../../reference/forge.jpg'),getArt('../../reference/spring.jpg')
+  ]);
+  const backgrounds={forge,spring}, paintItem=makeItemPainter(atlas);
+  const buttons=Array.from(document.querySelectorAll('button[data-scene]'));
+  const query=new URLSearchParams(location.search), duration=5.46;
+  let current, time=0, live=false, prev=0, frame=0;
+
+  function switchScene(next) {
+    current=next;
+    document.body.dataset.scene=next;
+    const s=itemWorlds[next];
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(next===b.dataset.scene)));
+    el('intro').textContent=s.intro;
+    el('item').textContent=s.verb+s.title;
+    el('out').textContent=s.out;
+    canvas.setAttribute('aria-label',s.verb+s.title+'，'+s.intro+'，'+s.out);
+  }
+  function paint(t) {
+    time=Math.max(0,Math.min(duration,t));
+    ctx.drawImage(backgrounds[current],0,0,2000,1142);
+    paintItem(ctx,current,time);
+    el('clock').textContent=time.toFixed(2)+' / 5.46 s';
+    el('seek').value=time;
+  }
+  function tick(now) {
+    if(!live)return;
+    let next=time+Math.max(0,now-prev)/1000;
+    prev=now;
+    if(next>=duration) {
+      if(Math.floor(next/duration)%2) switchScene(current==='forge'?'spring':'forge');
+      next%=duration;
+    }
+    paint(next);
+    frame=requestAnimationFrame(tick);
+  }
+  function play(want) {
+    cancelAnimationFrame(frame);
+    live=want;
+    el('play').textContent=want?'暂停':'播放';
+    if(want) {
+      if(time>=duration) paint(0);
+      prev=performance.now();
+      frame=requestAnimationFrame(tick);
+    }
+  }
+  function seek(t){play(false);paint(Number(t)||0)}
+  buttons.forEach(b=>b.onclick=()=>{
+    switchScene(b.dataset.scene);
+    paint(live?0:time);
+    prev=performance.now();
+  });
+  el('seek').oninput=e=>seek(e.target.value);
+  el('play').onclick=()=>play(!live);
+  el('restart').onclick=()=>{paint(0);play(true)};
+  if(document.fullscreenEnabled) el('enlarge').onclick=()=>canvas.requestFullscreen();
+  else el('enlarge').hidden=true;
+  document.addEventListener('keydown',e=>{
+    if(e.code==='Space'&&e.target.tagName!=='BUTTON'&&!e.repeat){
+      e.preventDefault();play(!live);
+    }
+  });
+  document.addEventListener('visibilitychange',()=>{prev=performance.now()});
+  el('play').disabled=false;
+  switchScene(query.get('scene')==='spring'?'spring':'forge');
+  el('starting').remove();
+  if(query.has('t'))seek(query.get('t'));else {paint(0);play(true)}
+})().catch(err=>{
+  const note=document.getElementById('starting');
+  if(note)note.textContent='无法载入预览。请保留同目录的 items.js、rewards.png 和 UI 下的 reference 文件夹。';
+  console.error(err);
+});
+</script>
+</body>
+</html>

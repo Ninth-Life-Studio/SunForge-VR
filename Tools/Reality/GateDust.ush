@@ -1,0 +1,23 @@
+// Style.x is optical coverage. The fractional part of y indexes one swirl;
+// a negative sign designates the finer, sunlit grains. Never add light.
+float2 p=2.*UV.xy-1.;
+float r2=dot(p,p);
+float alpha=Style.x;
+float3 tint=Tone.rgb;
+float depthGap=OpaqueZ>.01 ? OpaqueZ-ProxyZ : 1000.;
+[branch] if (Style.y>0.)
+{
+    float2 off=float2(.79,1.63)*Style.y;
+    half4 billow=Texture2DSampleLevel(FlowTex,FlowTexSampler,off+p*.27,1.45);
+    half4 grain=Texture2DSampleLevel(FlowTex,FlowTexSampler,off.yx+p*.56+.11*billow.rg,1.);
+    float density=.57*billow.a+.28*grain.g+.15*billow.r;
+    float edge=saturate(1.-r2+.72*(density-.55));
+    alpha*=edge*edge*saturate(1.-r2)*smoothstep(.22,.72,density)*smoothstep(.1,6.,depthGap);
+    tint*=.72+.4*density-.12*p.y;
+}
+else
+{
+    // Soft grain, no halo or sharp subpixel glints when seen in stereo.
+    alpha*=saturate(1.-r2)*smoothstep(.01,.75,depthGap);
+}
+return float4(tint,alpha);

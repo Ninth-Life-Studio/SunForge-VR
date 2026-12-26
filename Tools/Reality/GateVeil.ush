@@ -1,0 +1,23 @@
+// A short-lived curved shell in front of the brass. Deliberately use
+// changing coverage rather than scene colour: passthrough lives in OpenXR.
+float shear=2.*n.x*n.y;
+float curl=shear*cos(3.6*r-w)+(n.y*n.y-n.x*n.x)*sin(3.6*r-w);
+float2 uv=q*.34+float2(.087*w,-.032*w)+n.yx*float2(1.,-1.)*.06;
+float3 a=Texture2DSample(FlowTex,FlowTexSampler,uv).rgb;
+float3 b=Texture2DSample(FlowTex,FlowTexSampler,uv*1.92+a.rg*.17-w*.03).rgb;
+float d=lead-.15-.075*curl-.145*(a.r-.5)-.065*(b.g-.5);
+float taper=smoothstep(.0,.085,Form)*(1.-smoothstep(.64,.94,Form))
+    *(1.-smoothstep(.79,1.,max(abs(p.x),abs(p.y))));
+float threads=1.-smoothstep(.002,.013,abs(d-.065*sin(6.*r+curl)));
+float fine=1.-smoothstep(.002,.009,abs(d-.145+.04*curl));
+float field=exp2(-abs(d)*6.5);
+float wave=.5+.5*cos(d*37.+curl*4.+a.g*2.);
+float shade=smoothstep(.38,.73,.36*a.b+.4*b.r+.24*wave);
+float edge=threads*(.24+.76*shade)+fine*shade*.56;
+// Let the displaced air lead the unwarped surface. Stop tinting the
+// bronze once it has cleared the narrow boundary.
+float alpha=taper*smoothstep(-.085,.07,lead)*saturate(
+    field*(.09+.35*wave)*(.48+.52*shade)+edge*.68);
+float3 colour=lerp(float3(.012,.021,.025),float3(.41,.55,.52),wave*shade);
+colour=lerp(colour,float3(1.,.77,.38),saturate(edge*1.6));
+return float4(colour,alpha);

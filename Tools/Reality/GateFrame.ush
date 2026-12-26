@@ -1,0 +1,51 @@
+// Bronze door surround. All machining and wear stay in the moving casting's
+// coordinates. Only the specular highlights depend on the eye.
+float3 ray = -normalize(ToEye);
+float3 N = normalize(SurfaceN);
+N *= dot(N,ray)>.0 ? -1. : 1.;
+float kind=Finish.x;
+float ao=saturate(Finish.y);
+float3 patina=Texture2DSample(Alloy,AlloySampler,Coords*.61).rgb;
+float3 grain=Texture2DSample(Rock,RockSampler,Coords*.49).rgb;
+float fine=saturate((grain.r+grain.g)*1.72);
+float worn=smoothstep(.27,.71,.58*patina.r+.18*patina.g+.24*fine);
+float ox=smoothstep(.55,.76,.42*patina.b+.38*patina.g+.2*fine);
+float brass=smoothstep(2.63,3.,kind);
+float3 metal=Stone.rgb;
+float inset=0.;
+[branch] if(kind>3.5)
+{
+    // The shallow chased backgrounds sit behind the solid rims and pin heads.
+    // Gradients are packed with the two dies so tiny distant lines mip away.
+    float4 die=Texture2DSample(Die,DieSampler,Coords);
+    float2 slope=die.rg*2.-1.;
+    float3 u=kind<4.5 ? float3(0.,1.,0.) : float3(0.,0.,1.);
+    float3 v=kind<4.5 ? float3(0.,0.,-1.) : float3(0.,sign(kind-5.5),0.);
+    N=normalize(N-(u*slope.x+v*slope.y)*.85);
+    inset=die.b;
+    float seal=1.-step(4.5,kind);
+    brass=inset;
+    ao*=die.a;
+    float3 edge=lerp(float3(.40,.224,.087),float3(.96,.525,.147),seal);
+    metal=lerp(float3(.036,.055,.051),edge,inset);
+}
+float3 rust=lerp(metal*float3(.63,.46,.32),float3(.048,.162,.13),ox*.71);
+float3 colour=lerp(rust,metal,saturate(.18+worn*.69+.38*brass));
+float mottling=.31+.32*patina.g+.84*fine;
+colour*=mottling;
+float3 key=normalize(float3(-.83,.43,-.1));
+float3 fill=normalize(float3(-.20,.59,.48));
+float3 H=normalize(key-ray);
+float3 B=normalize(fill-ray);
+float sky=saturate(dot(N,key));
+float spec=pow(saturate(dot(N,H)),37.)+.52*pow(saturate(dot(N,B)),48.);
+float glancing=pow(1.-saturate(dot(N,-ray)),4.);
+float light=.17+.16*N.z+.54*sky+.24*saturate(dot(N,fill));
+float3 reflection=lerp(float3(.63,.55,.412),float3(1.,.684,.286),brass);
+float3 col=colour*light+reflection*(spec*(.36+.58*brass+.26*inset)+glancing*.13)*(.27+.91*fine);
+col*=ao*(.81+.24*patina.r+.33*fine);
+float3 sfNormal=N;
+float3 sfView=-ray;
+float3 sfBase=colour;
+float sfAccess=ao;
+float sfFinish=lerp(.31,.94,brass);

@@ -1,0 +1,77 @@
+// Both eyes see the same source at infinity. Project along the actual optical
+// axis, without a screen offset. The hall and the bridge share this function.
+{
+    // The top of the painted ridge is at y=490.95 in T_GateZenith. The
+    // aperture centre is 35 cm above the original head pose. Adjust for
+    // vertical head movement while keeping the sun at infinity.
+    const float sfRadiusRad=.218166;
+    float sfRidge=.1653-(eye.z+35.)/3790.;
+    float sfHeightAbove=sfAltitude+sfRadiusRad-sfRidge;
+    float sfExposure=smoothstep(.0,.047,sfHeightAbove)*(1.-smoothstep(.0,.38,sfDeath));
+    [branch] if(sfExposure>.0001)
+    {
+        // Start at the first exposed sliver and follow its luminous centre.
+        // As the cap grows it becomes a broad source, defocusing the ghosts.
+        float sfCap=saturate(sfHeightAbove/(2.*sfRadiusRad));
+        float sfHeight=sfAltitude+sfRadiusRad*(1.-sfCap)*(1.-.21*sfCap);
+        float sfS, sfC;
+        sincos(sfHeight,sfS,sfC);
+        float3 sfEmitter=float3(sfC,0.,sfS);
+        float3 sfF=ResolvedView.ViewForward.xyz;
+        float sfAim=dot(sfEmitter,sfF);
+        float sfFacing=dot(ray,sfF);
+        [branch] if(sfAim>.79 && sfFacing>.48)
+        {
+            float3 sfR=ResolvedView.ViewRight.xyz;
+            float3 sfU=ResolvedView.ViewUp.xyz;
+            float2 sfSource=float2(dot(sfEmitter,sfR),dot(sfEmitter,sfU))/sfAim;
+            float2 sfPixel=float2(dot(ray,sfR),dot(ray,sfU))/sfFacing;
+            float sfDist=length(sfSource);
+            float sfEnergy=sfExposure*smoothstep(.79,.95,sfAim);
+            float2 sfDelta=sfPixel-sfSource;
+            float sfCone=dot(sfDelta,sfDelta);
+            // Local loss of contrast around the emerging sun. Let the roof
+            // stay legible and the light broaden as the exposed area grows.
+            float sfEarly=1.-smoothstep(.012,.177,sfHeightAbove);
+            float sfLobe=exp2(-sfCone*lerp(32.,93.,sfEarly));
+            float sfGlint=exp2(-sfCone*860.)*.24
+                         +exp2(-dot(sfDelta*sfDelta,float2(78.,5900.)))*.093;
+            float3 sfGlass=float3(1.,.465,.157)*sfLobe*(.018+.115*sfEarly)
+                          +float3(1.,.78,.398)*sfGlint*sfEarly;
+
+            // No separate shapes when looking directly at the sun. Break up
+            // the two reflections as the source grows beyond the roof edge.
+            float sfGrazing=smoothstep(.024,.165,sfDist)*(1.-smoothstep(.34,.61,sfDist));
+            float2 sfGate=smoothstep(float2(.008,.029),float2(.069,.111),sfHeightAbove)
+                         *(1.-smoothstep(float2(.085,.131),float2(.262,.302),sfHeightAbove));
+            [branch] if(sfGrazing>.001 && sfGate.x+sfGate.y>.001)
+            {
+                float2 sfDir=sfSource/max(.001,sfDist);
+                float sfAcross=dot(sfPixel,float2(-sfDir.y,sfDir.x));
+                float sfAlong=dot(sfPixel,sfDir);
+                [branch] if(abs(sfAcross)<.20 && sfAlong> -1.24*sfDist-.20 && sfAlong<.14)
+                {
+                    // Only the illuminated shoulders of two out-of-focus
+                    // apertures are visible. The inner and outer coatings
+                    // separate very slightly at grazing incidence.
+                    float2 sfOffset=sfAlong+sfDist*float2(.29,1.12);
+                    float2 sfRad=float2(.032,.072)+sfCap*float2(.038,.068);
+                    float2 sfWidth=float2(.014,.020)+sfCap*float2(.026,.045);
+                    float2 sfX=abs(.948*sfOffset-.318*sfAcross);
+                    float2 sfY=abs(.318*sfOffset+.948*sfAcross);
+                    float2 sfRound=sqrt(sfOffset*sfOffset+sfAcross*sfAcross);
+                    float2 sfHex=max(sfX,.5*sfX+.8660254*sfY);
+                    float2 sfD=(lerp(sfHex,sfRound,.61)-sfRad)/sfWidth;
+                    float2 sfShoulder=smoothstep(-.49,.97,(sfOffset*float2(1.,-.95)
+                                             +sfAcross*float2(.21,-.28))/max(.001,sfRound));
+                    float2 sfAtten=sfShoulder*sfGate*sfGrazing;
+                    float2 sfGold=exp2(-(sfD-.26)*(sfD-.26))*sfAtten;
+                    float2 sfCool=exp2(-(sfD+.34)*(sfD+.34))*sfAtten;
+                    sfGlass+=float3(.083,.042,.013)*sfGold.x+float3(.015,.009,.003)*sfGold.y
+                            +float3(.004,.019,.019)*sfCool.x+float3(.007,.028,.031)*sfCool.y;
+                }
+            }
+            col+=(1.-saturate(col))*sfGlass*sfEnergy;
+        }
+    }
+}

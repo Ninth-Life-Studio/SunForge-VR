@@ -1,0 +1,71 @@
+// The blanket behind the gate is a different volume. This small outflow
+// is allowed to cross the threshold, but only between the moving leaves.
+// Positions are relative to the closed hinge plane and the bottom of the sill.
+float3 org=EyePos.xyz-PortalCentre.rgb+float3(0.,0.,172.);
+float3 dir=-normalize(ToEye);
+float clockS=Passage.b;
+float sinDoor=Passage.r;
+float cosDoor=Passage.g;
+float opening=118.8*(1.-cosDoor);
+float tip=118.8*sinDoor;
+float gap=max(0.,opening-11.);
+float lifetime=smoothstep(1.95,2.80,clockS)*(1.-smoothstep(6.1,9.6,clockS));
+[branch] if(dir.z>=-.014 || org.z<93. || lifetime<=.001 || gap<1.) return float4(0.,0.,0.,0.);
+
+float3 inv=(step(0.,dir)*2.-1.)/max(abs(dir),.0001);
+float3 p0=(float3(-150.,-148.,1.)-org)*inv;
+float3 p1=(float3(189.,148.,88.)-org)*inv;
+float3 lo=min(p0,p1),hi=max(p0,p1);
+float from=max(0.,max(lo.x,max(lo.y,lo.z)));
+float to=min(hi.x,min(hi.y,hi.z));
+[branch] if(to<=from || stopRange<=from) return float4(0.,0.,0.,0.);
+float span=(to-from)*.2;
+float3 delta=dir*span;
+float3 samplePos=org+dir*(from+.46*span);
+float front=clamp(111.-(clockS-2.12)*87.,-153.,150.);
+float2 wind=float2(.221,-.017)*clockS;
+float3 lightSum=0.;
+float tr=1.;
+[unroll] for(int k=0;k<5;k++)
+{
+    float x=samplePos.x;
+    float y=abs(samplePos.y);
+    float spill=smoothstep(0.,92.,-x);
+    float fade=smoothstep(-154.,-70.,x)*(1.-smoothstep(125.,186.,x));
+    float floorZ=1.5+9.*smoothstep(120.,133.,x)+8.*smoothstep(156.,167.,x);
+    float rise=samplePos.z-floorZ;
+    // Inside the doorway keep a full bevel's clearance from the tips.
+    // Out on the viewer side the flow divides and curls along the ground.
+    float outside=smoothstep(28.,126.,-x);
+    float channel=min(85.,gap)+outside*55.;
+    float plane=clamp(x,0.,tip)*cosDoor+(118.8-y)*sinDoor;
+    float noDoor=lerp(smoothstep(13.,26.,plane),1.,outside);
+    float taper=saturate((channel-y)/min(32.,max(6.,channel*.56)));
+    float2 field=float2(x+.31*rise,samplePos.y+.25*rise)/176.;
+    half4 swirl=Texture2DSampleLevel(FlowTex,FlowTexSampler,field+wind,2.4);
+    float arc=y-52.*spill;
+    float plume=saturate(1.-abs(arc)/max(27.,channel+7.));
+    float height=40.+30.*plume-20.*spill+27.*(swirl.a-.5);
+    float3 coord=float3(.48+x*.0048+clockS*.25,samplePos.y*.0053+.21,
+                         clamp(rise/height*.65+.096+.15*(swirl.g-.5),.02,.97));
+    coord.xy+=.107*(swirl.ra-.5)+float2(arc*.0009,-samplePos.y*.0023*spill);
+    half4 billow=Texture3DSampleLevel(Density,DensitySampler,coord,0.);
+    float surge=smoothstep(-33.,33.,x-front+44.*(swirl.r-.5));
+    float tail=1.-smoothstep(1.3,3.85,clockS-3.54+x*.011);
+    float profile=smoothstep(0.,10.,rise)*(1.-smoothstep(.52,1.,rise/height));
+    float fieldDensity=saturate(billow.r*.97+.35*swirl.g-.145);
+    float density=fieldDensity*profile*taper*noDoor*fade*lifetime*surge*(.17+.83*tail)*(.46+.54*plume);
+    density*=smoothstep(1.,11.,stopRange-dot(samplePos-org,dir));
+    float opacity=1.-exp2(-density*span*.045);
+    float glow=saturate(billow.g*.65+billow.b*.27+swirl.r*.29);
+    float3 colour=lerp(float3(.219,.166,.172),float3(1.,.798,.56),glow);
+    lightSum+=colour*(opacity*tr);
+    tr*=1.-opacity;
+    samplePos+=delta;
+}
+float3 col=lightSum/max(1.-tr,.0005);
+float sfLight=smoothstep(.10,.94,Dawn.r)*(1.-smoothstep(.12,.88,Dawn.g));
+float3 sfCold=(dot(col,float3(.3,.58,.12))*float3(.078,.145,.27)+float3(.003,.006,.016))*(1.-.45*Dawn.g);
+col=lerp(sfCold,col,sfLight);
+col+=sfRadiance*sfSun*saturate(lightSum.r)*.48;
+return float4(col,1.-tr);

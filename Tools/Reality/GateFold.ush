@@ -1,0 +1,13 @@
+// Bend only the optical field on the curved shell. The casting, relief,
+// ring and jambs have different tessellation and must stay rigid.
+float2 p=UV*2.-1.;
+float2 q=p*float2(1.83,1.63);
+float r=length(q);
+float w=Form*6.;
+float front=Form*2.33-.225;
+float lead=r-front;
+float twist=(1.-smoothstep(.0,.55,abs(lead-.15)))*(.42*sin(lead*7.4-w*.61));
+float sn,cs;
+sincos(twist,sn,cs);
+q=float2(q.x*cs-q.y*sn,q.x*sn+q.y*cs);
+float2 n=q/max(.0001,r);

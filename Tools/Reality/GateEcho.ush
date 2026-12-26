@@ -1,0 +1,50 @@
+// The two castings are rigid. Project only the travel field from the impact
+// point; evaluate the light at the fragment's own height on the relief.
+float3 offset=Surface.xyz-Knocker.rgb;
+float3 local=float3(offset.y-19.,6.566-offset.x,107.866+offset.z);
+float2 echoUV=float2((local.x+120.)/240.,(345.-local.z)/346.);
+float time=Response.g;
+float ring=Response.r;
+float seamLight=Response.b;
+float3 echo=0.;
+[branch] if(time>=0. && time<1.16)
+{
+    // Match the precomputed 1024 square field. Four bilinear footprints
+    // overlap at close range, expanding gently on foreshortened surfaces.
+    float2 footprint=fwidth(echoUV);
+    float2 radius=clamp(.47/1024.+.24*footprint,.47/1024.,.97/1024.);
+    float4 s0=Texture2DSampleLevel(EchoMap,EchoMapSampler,echoUV-radius,0.);
+    float4 s1=Texture2DSampleLevel(EchoMap,EchoMapSampler,echoUV+radius,0.);
+    float4 s2=Texture2DSampleLevel(EchoMap,EchoMapSampler,echoUV+float2(-radius.x,radius.y),0.);
+    float4 s3=Texture2DSampleLevel(EchoMap,EchoMapSampler,echoUV+float2(radius.x,-radius.y),0.);
+    float4 depth=50.*float4(s0.b,s1.b,s2.b,s3.b)-20.;
+    float4 dz=depth-local.y;
+    // Never interpolate a bright wavefront from the beak to the back plate.
+    // Weight each layer before averaging; fully hidden paths cannot contribute.
+    float4 sameLayer=rcp(1.+dz*dz*1.7);
+    float4 visibility=1.-smoothstep(.34,2.05,max(dz,0.));
+    float4 w=visibility*(.10+.90*sameLayer);
+    w/=max(1.65,dot(w,1.));
+    float4 edges=float4(s0.g,s1.g,s2.g,s3.g);
+    float4 grooves=float4(s0.a,s1.a,s2.a,s3.a);
+    float4 wire=w*edges*(.70+.30*grooves);
+    float4 travel=.98*float4(s0.r,s1.r,s2.r,s3.r)+.003*clamp(dz,-1.,1.);
+    float4 age=time-travel;
+    // Integrate the pulse across both space and one 72 Hz display interval.
+    // The shoulder stays smooth while the travelling core stays fine.
+    float span=clamp(length(footprint*float2(1.35,1.95)),.001,.011);
+    float4 dx=age/(.0085+.36*span);
+    float4 core=exp2(-dx*dx);
+    float4 tail=(age-.004)/(.019+.32*span);
+    float4 trail=exp2(-tail*tail);
+    float4 after=(age-.066)/(.012+.32*span);
+    float4 reflected=exp2(-after*after);
+    float white=dot(wire,core);
+    float gold=dot(wire,.185*trail+.24*reflected)+.046*dot(w*grooves,trail);
+    echo=float3(1.,.753,.363)*white+float3(1.,.428,.086)*gold;
+}
+float rim=1.-smoothstep(.25,.65+min(.45,.65*fwidth(local.x)),abs(local.x));
+float bevel=1.-smoothstep(.36,1.75,abs(local.x));
+float seam=(rim*.68+bevel*.095)*seamLight;
+float3 highlight=(ring+seam)*(.134+2.25*Bronze.rgb)*float3(1.,.61,.182);
+return float4(highlight+echo+sfEdge+sfAddition,sfKeep);

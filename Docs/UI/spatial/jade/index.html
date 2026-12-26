@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悬炉铸日 · 三维示范手</title>
+<link rel="stylesheet" href="../review.css">
+<style>
+:root{--ground:#091317;--edge:#25373d;--accent:#ead1a1}
+main{width:min(95vw,calc((100svh - 215px) * 1.75),1720px);min-width:min(95vw,780px)}
+.stage{isolation:isolate;overflow:hidden;background:#091619}
+#sky,#hand{background:none;width:100%;height:auto;aspect-ratio:2000/1142}
+#hand{position:absolute;inset:0;cursor:ew-resize;touch-action:none;outline-offset:-2px}
+#sky{display:block}
+#view{position:absolute;inset:6.2% 4.25% auto auto;pointer-events:none;text-align:right;font:500 clamp(12px,1vw,18px)/1.8 "Noto Serif SC",SimSun,serif;color:#eddcb9;letter-spacing:.22em}
+#view small{display:block;font:12px/1.6 Georgia,serif;color:#8aa5a6;letter-spacing:.15em}
+#transport{justify-content:space-between;padding:15px 0;border-bottom:1px solid var(--edge);gap:2.6%}
+label{display:flex;gap:10px;align-items:center;flex:1;color:var(--muted);font-size:14px}
+input{height:20px;accent-color:#ddc294}
+output{min-width:49px;color:#ead6b0}
+#play{width:106px}
+#reset{border:1px solid var(--edge);width:90px}
+#transport button:hover{border-color:var(--accent);color:var(--accent)}
+#transport label input{width:0}
+#scene-link{color:var(--accent)}
+footer{padding-top:12px}
+@media(max-width:840px){
+ header{flex-direction:row;height:65px;padding:6px 0}.brand span{margin-left:3px;padding-left:10px}
+ .brand svg{width:34px}#scene-link{font-size:13px}#view{font-size:11px}#view small{display:none}
+ #transport{display:grid;grid-template-columns:1fr auto;gap:5px 12px}
+ #play{grid-area:1/2}#reset{grid-area:2/2;width:106px}
+ footer{flex-direction:column;align-items:start;gap:5px}
+}
+@media(max-width:485px){.brand span{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><svg viewBox="-40 -40 80 80" width="48" height="48" fill="none" stroke="currentColor"><circle r="29"/><circle r="22" stroke-width="2"/><ellipse rx="37" ry="12" transform="rotate(-32)"/><path fill="currentColor" d="M0 -15Q1 -2 12 0Q1 2 0 15Q-1 2 -12 0Q-1 -2 0 -15Z"/></svg><h1>悬炉铸日</h1><span>手势引导　/　模型近景</span></div>
+ <a id="scene-link" href="../index.html?t=1.62">在场景中查看 ↗</a>
+</header>
+<div class="stage" id="studio">
+ <canvas id="sky" width="2000" height="1142" aria-hidden="true"></canvas>
+ <canvas id="hand" width="2000" height="1142" aria-label="三维右手。横向拖动或用左右键查看不同角度。" tabindex="0"></canvas>
+ <div id="view">右手 · 摊掌<small> SUNFORGE &nbsp; / &nbsp; 04 </small></div>
+ <div id="starting">正在准备模型…</div>
+</div>
+<section id="transport">
+ <button id="play" disabled>播放动作</button>
+ <label>手指屈伸<input id="pose" type="range" min="0" max="100" value="100" step=".1"><output id="percent" for="pose">100%</output></label>
+ <label>观察角度<input id="angle" type="range" min="-75" max="75" value="0" step=".1"><output id="deg" for="angle">0°</output></label>
+ <button id="reset">复位</button>
+</section>
+<footer><span>在手上左右拖动可以转动视角。拖动「手指屈伸」查看从微屈到摊开的过程。</span><a href="../index.html?scene=spring&amp;t=1.62">查看寒渊洞里的单手示范 ↗</a></footer>
+</main>
+<script src="../vendor/three.min.js"></script>
+<script src="hand-data.js"></script>
+<script src="renderer.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悬炉铸日 · 手势示范与获得物品</title>
+<link rel="stylesheet" href="review.css">
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><svg viewBox="-40 -40 80 80" width="48" height="48" fill="none" stroke="currentColor"><circle r="29"/><circle r="22" stroke-width="2"/><ellipse rx="37" ry="12" transform="rotate(-32)"/><path fill="currentColor" d="M0 -15Q1 -2 12 0Q1 2 0 15Q-1 2 -12 0Q-1 -2 0 -15Z"/></svg><h1>悬炉铸日</h1><span>手势与物品　/　第七轮</span></div>
+ <nav id="scenes" aria-label="场景"><button data-scene="forge" aria-pressed="true">天宫 · 铸日台</button><button data-scene="spring">人间 · 寒渊洞</button></nav>
+</header>
+<nav class="guides" aria-label="手势样式">
+ <button data-guide="jade">双手抬掌</button>
+ <button data-guide="single">单手摊开</button>
+ <a href="jade/index.html" style="margin-left:1em">旋转查看手部近景 ↗</a>
+ <a href="../Motion/index.html">单看物品动效 ↗</a>
+</nav>
+<div class="stage">
+ <canvas id="screen" width="2000" height="1142" aria-label="三维手势示范、获得物品和退场动效"></canvas>
+ <div id="starting">正在准备预览…</div>
+</div>
+<section class="transport">
+ <button id="play" disabled>暂停</button><button id="restart" aria-label="从头播放">重播</button>
+ <input type="range" id="seek" min="0" max="8.4" step=".01" value="0" aria-label="时间">
+ <output id="clock">0.0 / 8.4 s</output>
+ <button id="enlarge">全屏</button>
+</section>
+<section class="moments" aria-label="查看片段">
+ <button data-time="1.62"><i>01</i>手势示范</button> 
+ <button data-time="2.32"><i>02</i>保持进度</button>
+ <button data-time="3.82"><i>03</i><span id="forming">白金卷云</span></button>
+ <button data-time="5.4"><i>04</i>获得物品</button>
+ <button data-time="7.46"><i>05</i><span id="out">顺风散去</span></button>
+</section>
+<footer><span id="description"></span><a href="../index.html">查看第一轮对比</a></footer>
+</main>
+<script src="vendor/three.min.js"></script>
+<script src="jade/hand-data.js"></script>
+<script src="jade/renderer.js"></script>
+<script src="../Approved/Items-v1/items.js"></script>
+<script src="../Motion/motion.js"></script>
+<script src="sequence.js"></script>
+<script src="review.js"></script>
+</body>
+</html>

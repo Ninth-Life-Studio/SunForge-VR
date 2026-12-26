@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悬炉铸日 · 现实世界</title>
+<link rel="stylesheet" href="Motion/review.css">
+</head>
+<body>
+<header>
+ <div class="identity">
+  <svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="M1 27h42M8 24a14 14 0 0 1 28 0M12 24a10 10 0 0 1 20 0M22 2v5M15 32h14M19 36h6M7 10l3 3M37 10l-3 3"/><path fill="currentColor" d="M22 19l2.5 4-2.5 4-2.5-4z"/></svg>
+  <div><strong>悬炉铸日</strong><small>S U N F O R G E</small></div>
+ </div>
+ <div class="version">序章<span> / </span>现实世界<span> &nbsp; · &nbsp; </span>第一版</div>
+</header>
+<main>
+ <section class="viewer" aria-label="片头与现实世界转场">
+  <div id="stage" tabindex="0" aria-label="点击画面播放或暂停，双击进入全屏">
+   <video id="film" preload="auto" src="../../../Opening/v01/SunForge-Opening.mp4" playsinline></video>
+   <canvas width="1920" height="1080" id="room"></canvas>
+  </div>
+  <div class="transport">
+   <button id="toggle" aria-label="播放" title="空格 播放或暂停" disabled><svg viewBox="0 0 24 24"><path class="play" d="M6 3v18l14-9z"/><path class="pause" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button>
+   <output id="time">00:00.0</output>
+   <div class="rail"><input id="timebar" type="range" min="0" max="20.5" step=".01" value="0" aria-label="播放进度">
+    <i style="left:34.634%"></i><i style="left:58.536%"></i><i style="left:72.926%"></i>
+   </div>
+   <output>00:20.5</output>
+   <button id="full" aria-label="全屏" title="全屏"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M9 4H4v5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  </div>
+  <div class="jump">
+   <button data-at="0">完整片头</button>
+   <button data-at="5.45">从片名消散看起</button>
+   <button data-at="11.12">从黑场看起</button>
+   <button data-at="14.68">只看字效</button>
+  </div>
+  <p id="notice" role="status">客厅图模拟头显透视。只有画面里的日轮、文字和火星属于游戏 UI。</p>
+ </section>
+ <aside>
+  <h1>现实世界</h1>
+  <div class="group" id="fade">
+   <h2>黑场渐入 <small>2.6 秒</small></h2>
+   <div class="options"><button data-mode="even" aria-pressed="true">全画面渐亮</button><button data-mode="soft" aria-pressed="false">中心先亮</button></div>
+  </div>
+  <div class="group" id="cue">
+   <h2>音乐起点</h2>
+   <div class="options"><button data-cue="7.1" aria-pressed="true">片名后 <span>07.1</span></button><button data-cue="11.5" aria-pressed="false">署名后 <span>11.5</span></button></div>
+  </div>
+  <div class="group choose">
+   <h2>配乐试听 <button id="mute" aria-pressed="false">关闭配乐</button></h2>
+   <div id="tracks"></div>
+   <p>点曲名可在同一画面换曲，点「单听」可听完整小样。</p>
+   <input id="listenbar" type="range" value="0" step=".01" min="0" max="24" aria-label="单听进度" hidden>
+  </div>
+  <a class="export" href="Reality-v01.mp4">打开默认样片 <span>MP4 &nbsp; ↗</span></a>
+ </aside>
+</main>
+<script src="Motion/type.js"></script>
+<script src="Motion/reality.js"></script>
+<script src="Motion/review.js"></script>
+</body>
+</html>

@@ -1,0 +1,157 @@
+// The sun is at infinity. Its occluder, the palace, is on the 37.9 m sky mesh.
+// Use the painted roof's own UVs so both eyes keep correct parallax on a lean.
+float sfDay = smoothstep(.10,.94,sfMorning)*(1.-smoothstep(.12,.88,sfDeath));
+float sfFire = 0.;
+float sfAfterglow = 0.;
+float3 sfRoofLight = 0.;
+// The upper ridge spans just a few pixels in either eye. Measure the footprint
+// before branching, in texels of the hall itself, to avoid glitter on head turns.
+float2 sfHall = FrontUV * float2(1536.,1024.);
+float sfTexelSpan = clamp(fwidth(sfHall.y),.6,3.);
+{
+    float3 sfUp = float3(-sfAxis.z, 0., sfAxis.x);
+    const float sfRadius = 0.2164396139;
+    float sfCos = dot(ray, sfAxis);
+    [branch] if (sfCos > .910 && ray.z > .003 && sfDeath < 1.)
+    {
+        float2 p = float2(ray.y, dot(ray,sfUp)) / sfRadius;
+        float rr = dot(p,p);
+        float r = sqrt(rr);
+        float2 radial = p / max(.0001,r);
+        float h = r-1.;
+        float t = timeS*.68;
+        // Wrapped texture offsets keep even a long preview numerically stable.
+        float2 drift = frac(t*float2(.013,-.01));
+        float2 recirculate = frac(t*float2(-.018,.025));
+        float falloff = 1.-smoothstep(1.27,1.76,r);
+        float halo = exp2(-5.6*max(0.,h))*falloff;
+        // Extinguish the outer arcs first. A ragged cooling front then runs
+        // inwards across the existing convective cells, leaving a last ember.
+        float burnt = smoothstep(.02,.56,sfDeath);
+        float ember = 1.-burnt;
+        float3 outside = col + (1.-col) * float3(.925,.276,.049) * halo;
+
+        [branch] if (r < 1.36)
+        {
+            // Both fields move through the chromosphere, in opposite directions.
+            // Tangential turbulence is continuous all the way around the limb.
+            float4 flux = Texture2DSampleLevel(FlowTex,FlowTexSampler,radial*.58 + h*.28 + drift,0.);
+            float4 turbulence = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                radial*2.17 - h*float2(.96,1.56) + .18*flux.gr + recirculate*2.,1.);
+            float floc = (flux.r-.5) + .54*(turbulence.g-.5);
+            float ridge = h - .014*floc - .005*(turbulence.r-.5);
+            [branch] if (h > -.086)
+            {
+                // Three magnetic arcades. Their footpoints stay on the ball.
+                // Heights, tilt, hot plasma and the strand separation evolve
+                // independently; dark pockets remain under the erupting arcs.
+                const float3 cx = float3(.838671,-.984808,-.48481);
+                const float3 cy = float3(.544639,-.173648,.874620);
+                float3 sector = radial.x*cx+radial.y*cy;
+                float3 tide = sin(t*float3(.78,.51,.93)+float3(.4,2.4,4.8));
+                float3 phase = sin(t*float3(.53,.62,.44)+float3(.9,1.9,-.33));
+                float3 a = radial.y*cx-radial.x*cy;
+                float3 width = float3(.216,.145,.166);
+                float3 height = float3(.135,.081,.059) + tide*float3(.038,.024,.016);
+                float4 streamer = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                    radial*1.71 - .6*radial*h + flux.ra*.22 + recirculate*2.,.82);
+                float4 tendrils = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                    radial*4.03+float2(streamer.g-.5,h)*.27+drift*4.,1.9);
+                float wisp=(streamer.g-.5)*.74+(tendrils.r-.5)*.54;
+                float3 x = (a + h*(float3(.66,-.53,.29)+.35*phase)
+                    + floc*(.036+.18*max(0.,h)) + wisp*.051) / width;
+                float3 y = (h + .011 - .046*floc - .019*wisp) / height;
+                float3 distanceToLoop = sqrt(x*x+y*y);
+                float3 arc = distanceToLoop - 1.;
+                float3 threads = .045 + .135*abs(tide);
+                float3 strands = abs(arc+threads*1.55+wisp*.124);
+                strands = min(strands,abs(arc-.037+floc*.18));
+                float3 plasma = .44+.39*sin(4.1*x-1.8*y+t*float3(2.28,-1.83,2.66))+.46*wisp;
+                float3 weight = smoothstep(.835,.961,sector) * smoothstep(-.074,-.004,h)*saturate(.74+wisp*1.55+floc*.43+.27*phase);
+                float3 rope = (1.-smoothstep(.005,.159,strands)) * plasma;
+                float3 haze = 1.-smoothstep(.04,.515,abs(arc+.06));
+                float arches = dot(weight,haze);
+                float current = dot(weight,rope);
+                float jets = max(.009,.044 + .091*floc + .054*(flux.a-.4)+.058*wisp);
+                float spicules = (1.-smoothstep(.0,jets,max(0.,ridge))) *
+                    saturate(.63+1.6*(turbulence.r-.48)+1.5*wisp);
+                float gas = saturate(.88*arches + spicules + .59*exp2(-23.*max(0.,ridge)));
+                float3 red = float3(.79,.071,.017) + float3(.196,.14,.045)*saturate(floc+.62+1.5*wisp);
+                outside = lerp(outside,red,saturate(gas*.69));
+                float incandescent = saturate(current*1.65 + spicules*.51 +
+                    .59*(1.-smoothstep(.0,.012,abs(ridge))));
+                outside = lerp(outside,float3(1.,.723,.302),incandescent*.79);
+            }
+
+            [branch] if (h < .03)
+            {
+                // Intersect the near hemisphere. Stereographic coordinates
+                // keep the cellular structure compressed near the curved limb.
+                float mu = sqrt(saturate(1.-rr));
+                float hitT = sfCos - sfRadius*mu;
+                float3 normalS = float3(p*hitT,(1.-sfCos*hitT)/sfRadius);
+                float2 uv = normalS.xy / (1.+normalS.z);
+                float lod = 1.-smoothstep(.02,.38,mu);
+                float4 large = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                    uv*.82+drift,0.);
+                float4 eddy = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                    uv*1.28+recirculate+.162*(large.gr-.5),.38*lod);
+                float2 warped = uv + .139*(large.ga-.5) + .084*(eddy.rg-.5);
+                // A quiet gilt disc. The broader flow and muted arcades survive
+                // at headset scale without granular high-frequency scintillation.
+                float4 veilS = Texture2DSampleLevel(FlowTex,FlowTexSampler,
+                    warped*.82+.27+drift,1.25+lod);
+                float convect = .135*(veilS.g-.5)+.093*(eddy.r-.5)+.17*(large.a-.404);
+                float temp = saturate(.24+.73*sqrt(mu)+convect);
+                float3 disk = lerp(float3(1.,.362,.053),float3(1.,.879,.489),temp);
+                disk += float3(.072,.117,.21)*smoothstep(.28,.946,temp);
+                disk += float3(.0,.05,.051)*veilS.b;
+                float surfaceCover = 1.-smoothstep(-.019,.017,ridge);
+                float heat = smoothstep(.12,.84,sfMorning) * (1.-smoothstep(.04,.74,sfDeath));
+                disk *= lerp(float3(.98,.286,.078),float3(1.,1.,1.),heat);
+                float rim = r + (convect-.08)*.42 + (eddy.g-.5)*.078;
+                float front = 1.32 - 1.62*sfDeath;
+                float hot = 1.-smoothstep(front-.18,front+.14,rim);
+                disk *= lerp(float3(.53,.036,.009),float3(1.,1.,1.),hot);
+                ember = lerp(ember, hot, surfaceCover);
+                outside = lerp(outside,disk,surfaceCover);
+            }
+        }
+        // Trace the ridge, tile slope and wing tips of T_GateZenith. Use the
+        // painted channel to preserve the small details of each finial.
+        float roofX = abs(sfHall.x-764.);
+        float eave = saturate((roofX-45.)/55.);
+        float ridgeY = 490.95 + 19.3*eave*(2.-eave) + .55*smoothstep(86.,89.,roofX);
+        float roof = ridgeY + 22.*smoothstep(103.8,105.8,roofX)
+            + 12.*smoothstep(119.5,123.5,roofX);
+        float clear = 1.-smoothstep(roof-.5,roof+2.5,sfHall.y);
+        float crest = smoothstep(.46,.911,FrontSky.r);
+        clear *= lerp(1.,crest,smoothstep(roof-11.,roof-8.,sfHall.y));
+        float visible = clear * ember * smoothstep(.0,.095,sfMorning);
+        sfFire = visible * (1.-smoothstep(.986,1.018,r));
+        sfAfterglow = visible * halo;
+        col = lerp(col,saturate(outside),visible);
+
+        // First a hairline at the middle, then glints on the twin ornaments
+        // and the outer eaves as more of the solar disc comes into view.
+        // The angular distance drives the light, the roof UV fixes the contour.
+        [branch] if (roofX<105. && abs(sfHall.y-ridgeY)<25. && sfMorning<.82)
+        {
+            float horn = smoothstep(40.,42.1,roofX)*(1.-smoothstep(47.5,50.1,roofX));
+            float hornY = 484.6+2.3*(1.-smoothstep(0.,1.72,abs(roofX-44.9)));
+            float dy = sfHall.y-lerp(ridgeY,hornY,horn);
+            float reach = (1.-smoothstep(.924,1.165,r))*(1.-smoothstep(100.,105.,roofX));
+            float lift = smoothstep(.046,.123,sfMorning)*(1.-smoothstep(.35,.82,sfMorning));
+            float intensity = reach*lift*ember*(1.-smoothstep(18.,25.,abs(dy)));
+            float contact = 1.-smoothstep(.02,.235,abs(h));
+            float filament = 1.-smoothstep(.15,1.33+.50*sfTexelSpan,abs(dy-.40));
+            filament *= min(1.,1.6/sfTexelSpan)*(.80+.20*horn)*(.84+.16*(1.-crest));
+            // Scatter into the sky, with only a short warm reflection on the
+            // uppermost row of tiles. No scene colour reads or bloom pass.
+            float penumbra = exp2(-abs(dy)*lerp(.30,.70,smoothstep(-.6,1.2,dy)));
+            float3 glint = float3(1.,.764,.34)*filament*(.52+.91*contact);
+            float3 scatter = float3(.58,.164,.025)*penumbra*(.48+.77*contact);
+            sfRoofLight = saturate((glint+scatter)*intensity);
+        }
+    }
+}

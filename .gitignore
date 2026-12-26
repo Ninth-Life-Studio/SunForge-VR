@@ -13,6 +13,7 @@
 
 # Compiled Dynamic libraries
 *.so
+!Source/ThirdParty/PicoOpenXR/libopenxr_loader_pico.so
 *.dylib
 *.dll
 

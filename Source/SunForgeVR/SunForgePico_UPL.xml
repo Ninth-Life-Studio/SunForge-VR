@@ -1,19 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root xmlns:android="http://schemas.android.com/apk/res/android">
+    <init>
+        <setBoolFromProperty result="bMeshPreview" ini="Engine" section="SunForge.Scan" property="MeshPreview" default="false"/>
+    </init>
     <androidManifestUpdates>
         <!-- The engine's OpenXR APL supplies OPENXR_SYSTEM and the immersive intent. -->
         <addPermission android:name="org.khronos.openxr.permission.OPENXR"/>
         <addPermission android:name="com.picovr.permission.HAND_TRACKING"/>
+        <if condition="bMeshPreview">
+            <true>
+                <addPermission android:name="com.picovr.permission.SPATIAL_DATA"/>
+                <addElements tag="application">
+                    <meta-data android:name="enable_scene_anchor" android:value="1"/>
+                    <meta-data android:name="enable_mesh_anchor" android:value="1"/>
+                </addElements>
+            </true>
+        </if>
         <addElements tag="queries">
+            <package android:name="com.pico.xr.openxr_runtime"/>
             <provider android:authorities="org.khronos.openxr.runtime_broker;org.khronos.openxr.system_runtime_broker"/>
             <intent><action android:name="org.khronos.openxr.OpenXRRuntimeService"/></intent>
             <intent><action android:name="org.khronos.openxr.OpenXRApiLayerService"/></intent>
         </addElements>
         <addElements tag="application">
             <meta-data android:name="pvr.app.type" android:value="vr"/>
-            <meta-data android:name="pvr.sdk.version" android:value="OpenXR"/>
+            <meta-data android:name="pvr.sdk.version" android:value="UE_PICO_OpenXR_6.0.0"/>
+            <meta-data android:name="pxr.sdk.generation" android:value="4"/>
+            <meta-data android:name="pxr.sdk.version_code" android:value="6000"/>
+            <meta-data android:name="enable_vst" android:value="1"/>
             <meta-data android:name="handtracking" android:value="1"/>
             <meta-data android:name="Hand_Tracking_HighFrequency" android:value="0"/>
         </addElements>
     </androidManifestUpdates>
+    <resourceCopies>
+        <isArch arch="arm64-v8a">
+            <copyFile src="$S(PluginDir)/../ThirdParty/PicoOpenXR/libopenxr_loader_pico.so"
+                      dst="$S(BuildDir)/libs/arm64-v8a/libopenxr_loader_pico.so"/>
+        </isArch>
+    </resourceCopies>
 </root>

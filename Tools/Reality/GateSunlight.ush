@@ -1,0 +1,18 @@
+// All receivers use the same sun seen above the hall. sfPoint is in cm from
+// the sill, +X toward the hall. A point high on a crown sees the upper limb
+// while the landing is still in the shade of the palace.
+float sfWarmup = smoothstep(.015,.64,sfMorning);
+float sfLit = 1.-smoothstep(.015,.74,sfDeath);
+float sfAir = sfWarmup*sfLit;
+float3 sfRadiance = lerp(float3(1.,.335,.087),float3(1.,.705,.352),
+                         smoothstep(-.015,.405,sfAltitude));
+float sfCrest = 768.-.38*max(0.,abs(sfPoint.y)-270.);
+float sfRun = max(675.,3715.-sfPoint.x);
+float sfSlope = (sfCrest-sfPoint.z)/sfRun;
+// Blend the approach to the distant court into the luminous haze of the hall.
+sfSlope=lerp(sfSlope,.198,smoothstep(1275.,2880.,sfPoint.x));
+float sfClearance = sfAxis.z-sfSlope*sfAxis.x;
+// The disc subtends 25 degrees. Approximate the exposed circular segment;
+// put the effective light between the visible rim and the disc centre.
+float sfSun = smoothstep(-.218,.168,sfClearance)*sfLit;
+float3 sfIncident = normalize(sfAxis+float3(0.,0.,.49*max(0.,.218-sfClearance)));

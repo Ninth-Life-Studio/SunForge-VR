@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>悬炉铸日 · 金纹动效试稿</title>
+<style>
+:root{color-scheme:dark;--gold:#edcc90;--text:#f5eedc;--quiet:#adbaaF;--rule:#2a3438;--ink:#0b1014;--serif:"Songti SC","Noto Serif CJK SC","SimSun",serif}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 49% 3%,#152229 0%,#0a1014 55%,#080c10 97%);color:var(--text);font:14px/1.5 "Microsoft YaHei UI","PingFang SC",sans-serif;min-height:100svh}
+main{width:min(94vw,1440px,max(790px,calc((100svh - 247px)*1.77778)));margin:0 auto;padding:18px 0}
+header,.brand,nav,.controls,.settings,.row,footer,.weight{display:flex;align-items:center}
+header,footer,.settings{justify-content:space-between}
+header{margin-bottom:17px;gap:16px}.brand{gap:13px}
+.brand svg{width:46px;height:46px;flex:none}.brand small{display:block;color:var(--gold);font-size:10px;letter-spacing:.28em;padding-top:2px}
+h1{font:500 21px/1.4 var(--serif);letter-spacing:.13em;margin:0}
+button,a,select{color:inherit;font:inherit;letter-spacing:.04em;cursor:pointer;background:none;border:0;text-decoration:none}
+button,a{transition:color .18s,background-color .18s}
+button:hover,a:hover{color:var(--gold)}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #fff0bb;outline-offset:3px}
+nav{gap:5px}nav button{padding:8px 16px;color:#aab5ba;border:1px solid transparent;border-radius:3px;font-size:14px}
+nav b{font:italic 17px Georgia,serif;color:var(--gold);margin-right:9px}
+nav [aria-pressed=true]{color:var(--text);background:#efd2940d;border-color:#856a40}
+.row{gap:6px;color:#abbbbF}.row button{padding:6px 11px;font-size:13px;border-bottom:1px solid transparent}
+.row [aria-pressed=true]{color:var(--gold);border-bottom-color:var(--gold)}
+#stage{position:relative;width:100%;background:#060a0d;overflow:hidden;box-shadow:0 18px 54px #0003;outline:1px solid #293438}
+#picture{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;cursor:pointer}
+video,canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+[hidden]{display:none!important}
+#stage:fullscreen{display:flex;flex-direction:column;justify-content:center;background:#000}
+#stage:fullscreen #picture{max-height:calc(100vh - 52px)}
+.controls{background:#0d151a;gap:13px;height:52px;padding:0 15px;font-variant-numeric:tabular-nums;border-top:1px solid #263339}
+.controls button{width:28px;height:36px;padding:4px;display:grid;place-items:center}
+.controls svg{height:19px;width:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#play{color:var(--gold)}#play svg{stroke:none;fill:currentColor}
+#count{font:12px/1.5 ui-monospace,Consolas,monospace;color:#d4d7d1;width:85px;white-space:nowrap}
+select{font-size:13px;color:#deded5;padding:5px 0}option{background:#131c20}
+input[type=range]{appearance:none;min-width:0;height:26px;cursor:pointer;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--gold) var(--pct,0%),#39474e var(--pct,0%));height:3px;border-radius:2px}
+input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--gold);width:11px;height:11px;margin-top:-4px;border:1px solid #fff1c5;border-radius:50%}
+input[type=range]::-moz-range-progress{background:var(--gold)}
+input[type=range]::-moz-range-track{background:#39474e}input[type=range]::-moz-range-thumb{background:var(--gold)}
+#time{flex:1}.settings{padding:20px 0 16px;gap:18px}
+#note{color:#d2d9d7;font-size:14px;margin:0;letter-spacing:.03em}
+.weight{gap:12px;color:#b4c0be;font-size:13px;white-space:nowrap}
+.weight button{color:var(--gold);width:47px;font:13px Consolas,monospace;padding:5px 0}
+#width{width:125px}
+footer{padding-top:11px;font-size:12px;color:#899798;border-top:1px solid var(--rule);gap:16px}
+footer a{color:var(--gold);white-space:nowrap}
+@media(max-width:810px){
+main{width:94%;padding-top:12px}header{flex-wrap:wrap;gap:12px}.brand{width:100%;gap:9px}.brand svg{width:34px;height:34px}h1{font-size:18px}
+.brand small{font-size:9px}nav button{padding:6px 8px;font-size:13px}nav b{margin-right:4px;font-size:14px}
+.row{gap:0}.row button{padding:5px 7px}.controls{gap:7px;height:44px;padding:0 8px}
+.settings{flex-wrap:wrap;gap:12px;padding:15px 0}.weight{width:100%}#width{flex:1}.controls button{width:23px;padding:1px}
+#count{font-size:11px;width:72px}.controls select{font-size:12px}#note{font-size:13px}footer{align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">
+<svg viewBox="-26 -26 52 52" fill="none" stroke="#e9c78a" aria-hidden="true">
+<path id="feather" d="M-1 3C-10 2 -9 -11 0 -12C11 -14 19 -6 19 4Q19 13 10 18M-1 6C-12 4 -11 -10 -4 -15"/>
+<use href="#feather" transform="rotate(120)"/><use href="#feather" transform="rotate(240)"/>
+<circle r="2" fill="#fff3c6"/><circle r="24" stroke-dasharray=".7 4.3" stroke-width="1.3"/>
+</svg>
+<div><h1>悬炉铸日</h1><small>序章 · 金纹动效试稿</small></div></div>
+<nav aria-label="选择纹样"><button aria-pressed="true" id="a"><b>A</b>金缕卷云</button><button aria-pressed="false" id="b"><b>B</b>三羽逐日</button></nav>
+<div class="row" aria-label="背景"><button id="plain" aria-pressed="true">纹样</button><button id="room" aria-pressed="false">模拟客厅</button></div>
+</header>
+<section id="stage">
+<div id="picture" title="单击播放或暂停，双击全屏"><video id="movie" muted loop playsinline preload="auto"></video><canvas id="live" width="1600" height="900"></canvas></div>
+<div class="controls">
+<button id="play" title="播放或暂停（空格）" aria-label="暂停">
+<svg viewBox="0 0 20 20"><path id="glyph" d="M4 3h4v14H4zm8 0h4v14h-4z"/></svg></button>
+<button id="restart" title="从头播放" aria-label="从头播放"><svg viewBox="0 0 20 20"><path d="M2.5 3v5h5M3 8a7.4 7.4 0 1 1 .75 6"/></svg></button>
+<input id="time" type="range" min="0" max="7.6" step=".01" value="0" aria-label="时间轴">
+<output id="count">0.00 / 7.60</output>
+<select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option></select>
+<button id="full" title="全屏" aria-label="全屏"><svg viewBox="0 0 20 20"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button>
+</div>
+</section>
+<div class="settings">
+<p id="note" aria-live="polite">金丝从日心向两侧游走，在每处弯头卷成小涡。</p>
+<div class="weight"><label for="width">线条粗细</label><input id="width" type="range" min="50" max="160" value="100" step="5"><button id="reset" title="恢复默认粗细">100%</button></div>
+</div>
+<footer><span>暂停后切换 A / B 可对比同一时刻。客厅为动效示意，未采集头显画面。</span><a id="source" href="A-CloudScroll.mp4" target="_blank">原速视频 ↗</a></footer>
+</main>
+<script src="paths.js"></script><script src="draw.js"></script>
+<script src="review.js"></script>
+</body>
+</html>

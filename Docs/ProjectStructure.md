@@ -6,6 +6,7 @@
 
 | 使用范围 | 归属 | 剧本示例 |
 | --- | --- | --- |
+| 现实世界 | `Scenes/Reality/` | 头显透视上的地点题字、火星、《门外》与青铜门演出 |
 | 天宫·铸日台 | `Scenes/Forge/` | 序章、第二至四关、终章共用九柱和悬炉。净火时才出现的灰烬特效放在 `Scenes/Forge/VFX/` |
 | 人间·寒渊洞 | `Scenes/FrostCavern/` | 第一关的寒泉、冰棱、守烬真身和洞内环境声 |
 | 两地都用的同一份资源 | `Shared/` | 物品提示控件、中文字体、通用手势示范、追踪丢失提示 |
@@ -17,8 +18,15 @@
 ```text
 Content/SunForgeVR/
 ├── Maps/
-│   └── L_Startup.umap                    现有启动和手势测试关卡
+│   ├── L_Opening.umap                    片头、MR 题字与青铜门演出
+│   └── L_Startup.umap                    编辑器默认打开的手势测试关卡
 ├── Scenes/
+│   ├── Reality/
+│   │   ├── Art/                          BP_Reality_Gate_01、门与门后景观资源
+│   │   ├── Audio/                        SW_GateMusic、SW_UI_Glow、SW_UI_Cinders、门与铜环音效
+│   │   ├── Maps/                         L_GatePreview.umap（仅独立预览）
+│   │   ├── UI/                           Location.sfr
+│   │   └── VFX/                          SunSeal.r8、Thunder.r8（仅旧版桌面预览）
 │   ├── Forge/
 │   │   ├── Maps/                         铸日台专属关卡（如有）
 │   │   ├── Art/
@@ -37,10 +45,11 @@ Content/SunForgeVR/
     ├── Art/
     ├── Audio/
     └── VFX/
+        └── GoldFlow/                     BP_GoldFlow、M_GoldFlow、DA_CloudScroll、DA_SolarPlumes
 ```
 
 - **模型和交互分开交付。** 美术更新九柱造型时，重新导入 `SM_Forge_Pillar_01`。负责交互的人在 `BP_Forge_Pillar` 里引用模型、响应触碰、触发音效和特效。静态网格体用 `SM_`，骨骼网格体用 `SK_`，参见 [Epic 资源命名建议](https://dev.epicgames.com/documentation/en-us/unreal-engine/recommended-asset-naming-conventions-in-unreal-engine-projects)。
-- **C++ 代码**保留在 `Source/SunForgeVR/`。现有的玩家、手部追踪和捏合判定继续共用。
+- **C++ 代码**按功能放在 `Source/SunForgeVR/`。Android 的 OpenXR 透视扩展在 `Source/SunForgeXR/`，随 PostConfigInit 加载。
 - **设计预览**放在 `Docs/UI/`。导入 UE 时，将白金云纹和寒冰素材分别放到 `Scenes/Forge/UI/` 和 `Scenes/FrostCavern/UI/`。
 
 ## 引用和复用
@@ -63,4 +72,14 @@ Content/SunForgeVR/
 
 当前 [Git 忽略规则](../.gitignore)会忽略 `SourceArt` 下的 PNG、TGA 和工程中的 OBJ 文件。如果后续决定在本仓库管理美术原件，先核对这些规则。
 
-移动已导入的资源时，使用 UE 内容浏览器，修复[资源重定向器](https://dev.epicgames.com/documentation/en-us/unreal-engine/asset-redirectors-in-unreal-engine)，并检查配置和代码中的路径。[启动配置](../Config/DefaultEngine.ini)已指定 `/Game/SunForgeVR/Maps/L_Startup`，保留原路径。
+移动已导入的资源时，使用 UE 内容浏览器，修复[资源重定向器](https://dev.epicgames.com/documentation/en-us/unreal-engine/asset-redirectors-in-unreal-engine)，并检查配置和代码中的路径。
+
+## 片头与启动流程
+
+SunForge VR v0.1.15 在片名消散时播放 `SW_GateMusic`《门外》。「现实世界」题字和两声空间音效使用开场出生点沿世界 +X 方向 2.5 米处的固定位置。题字消散后保留透视，在同一关卡内生成青铜门。门由 `Art/BP_Reality_Gate_01` 提供，门框、门后石阶、日出和开门落尘由 `Source/SunForgeVR/Reality/` 与对应材质共同呈现。修改材质和检查开门时序时参阅[青铜门文档](Opening/GatePreview.md)。
+
+正式游戏和独立预览共用 `SW_GateVisitor`（远处三声叩门）、`SW_GateApproach`（门靠近）、`SW_GateKnock`（铜环落下）和 `SW_GateRumble`（开门）。引路人试音 `SW_GateGuide` 与独立关卡 `L_GatePreview` 仅打入 SunForge Gate v0.1.7。`SW_Window`《窗边》保留在源工程中，正式包不使用。金流仍只供独立预览，正式开场不请求空间扫描，也不播放旧版日印和云雷纹。
+
+[启动配置](../Config/DefaultEngine.ini)将游戏入口设为 `/Game/SunForgeVR/Maps/L_Opening`，编辑器继续从 `/Game/SunForgeVR/Maps/L_Startup` 开始。手势测试关卡也用于片头或透视失败时回退。[打包设置](../Config/DefaultGame.ini)包含这两个关卡。使用[打包脚本](../Tools/Build-Pico.ps1)时会一并加入运行时加载的青铜门资源。
+
+片头材质位于 `Content/SunForgeVR/Shared/UI/Opening/M_OpeningScreen.uasset`。视频采用 UE 的电影目录，运行时只读取 [Content/Movies/SunForgeVR/Opening.mp4](../Content/Movies/SunForgeVR/Opening.mp4)。三人署名版采用 [v03 导出脚本](Opening/v03/Motion/export-game.cjs) 合成游戏片头，保留标志音效，配乐由 UE 单独播放。审片稿和源文件留在 `Docs/Opening/`。

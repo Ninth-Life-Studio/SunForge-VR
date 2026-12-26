@@ -1,0 +1,23 @@
+// Shared field for the bronze, both leaves, the surround and the air in
+// front. Arrival is in centimetres relative to the world-locked axis.
+// It never samples a passthrough image or depends on the eye.
+float sfKeep=1.;
+float3 sfEdge=0.;
+[branch] if (Form<1.)
+{
+    float2 st=(Surface.yz-Arrival.yz)*float2(.00805,.0058);
+    float w=Form*5.;
+    float sd=length(st);
+    float2 n=st/max(sd,.0005);
+    float ang=n.x*n.y*2.;
+    float radius=sd+.051*sin(st.x*9.+st.y*5.-w)*sin(st.y*7.+w)
+        +.044*ang*sin(sd*10.-w)
+        +.013*cos(st.x*27.-st.y*15.+w)*sin(st.y*23.+w);
+    float front=2.33*Form-.225;
+    float d=front-radius;
+    sfKeep=step(0.,d);
+    float edgeTrace=1.-smoothstep(.002,.012,abs(d-.006));
+    float wet=exp2(-max(0.,d)*16.)*(.36+.38*sin(32.*radius+ang*5.-w));
+    sfEdge=float3(1.,.64,.236)*(edgeTrace*.96+wet*.6)
+        +float3(.08,.27,.32)*exp2(-abs(d-.078)*53.);
+}
