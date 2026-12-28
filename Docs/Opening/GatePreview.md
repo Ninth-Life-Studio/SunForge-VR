@@ -1,6 +1,6 @@
 # 青铜门 · 正式开场与独立预览
 
-| 应用 | 正式游戏 SunForge VR v0.1.15 | 独立演示 SunForge Gate v0.1.7 |
+| 应用 | 正式游戏 SunForge VR v0.1.18 | 独立演示 SunForge Gate v0.1.7 |
 | --- | --- | --- |
 | Android 包名 | `com.NinthLifeStudio.SunForgeVR` | `com.NinthLifeStudio.SunForgeGate` |
 | 入口 | `/Game/SunForgeVR/Maps/L_Opening` | `/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview` |
@@ -41,7 +41,7 @@
 
 用编辑器启动独立桌面游戏时，可组合使用 `-game -NoHMD -FeatureLevelES31 -GateAuto -GateReel`。程序从提环开始将 324 帧画面输出至 `Saved/GateReel/`，同名文件会被覆盖。演出按每秒 24 帧推进，不能据此估算头显帧率。该功能只读取桌面预览窗口。
 
-再加 `-GateInspect` 时，从预览音乐起点开始录制，提环后继续录 677 帧，依次检查叩门、门扇、落尘、日出与熄灭。桌面没有头显透视，未显形的部分会显示黑底。可另加 `-GateLook`，在太阳刚露出时将桌面预览视角向右偏转 10 度再回正，便于检查眩光是否随视角渐隐。此参数只对编辑器中的桌面录制生效。以日志中的 `Gate reel finished` 确认总帧数和提环帧。1280 × 1080 的桌面预览可加 `-ExecCmds="FOV 118"` 来看全门框。需要检查细节时，加 `-GateDetails` 单独把十张近景和正视图写入 `Saved/GateDetails/`，该模式使用自己的镜头视角，不传 FOV 命令。后台渲染可组合 `-RenderOffscreen -GateExitOnFinish`，导出最后一帧后退出。以上镜头只用于编辑器桌面检查。真机测试时，开门后稍微侧头，观察铜环和门板外侧的遮挡。透视结束后再低头看日纹石台，无需向前走。
+再加 `-GateInspect` 时，从预览音乐起点开始录制，提环后继续录 677 帧，依次检查叩门、门扇、落尘、日出与熄灭。桌面没有头显透视，未显形的部分会显示黑底。可另加 `-GateLook`，在太阳刚露出时将桌面预览视角向右偏转 10 度再回正，便于检查眩光是否随视角渐隐。此参数只对编辑器中的桌面录制生效。以日志中的 `Gate reel finished` 确认总帧数和提环帧。1280 × 1080 的桌面预览可加 `-ExecCmds="FOV 118"` 来看全门框。需要检查细节时，加 `-GateDetails` 单独把十四张近景和正视图（含整柱、侧脸与正脸）写入 `Saved/GateDetails/`，该模式使用自己的镜头视角，不传 FOV 命令。后台渲染可组合 `-RenderOffscreen -GateExitOnFinish`，导出最后一帧后退出。以上镜头只用于编辑器桌面检查。真机测试时，开门后稍微侧头，观察铜环和门板外侧的遮挡。透视结束后再低头看日纹石台，无需向前走。
 
 ## 门与门后景观
 
@@ -49,9 +49,17 @@
 
 日出时，`GateSunAxis.ush` 提供日轮位置，`GateOptics.ush` 根据太阳露出屋脊的高度和双眼观察方向计算眩光。天空和桥面共用这段逻辑。直视日轮主要能看到暖色辉光。太阳刚露出时稍微偏头，能看到两道虚焦的色弧。随着日轮露出的面积增大，色弧依次扩散、减弱，在日轮升至高点前消失。门及近处薄雾仍可遮住折射光，未启用全屏后处理。更换远殿贴图或视角范围后，应同步检查 `GateSolar.ush` 中的屋脊曲线和 `GateOptics.ush` 中的屋脊仰角。更新上述着色代码后，运行 UE Python 脚本 `Tools/Reality/BakeGatePassage.py` 保存游戏使用的材质，再重新打包。
 
+### 日轮边缘
+
+每次敲响铜环，`SunForgeGatePreview.cpp` 会为这次日出选取一个随机种子。三组日珥交错出现，每道持续约 3.3 至 4.5 秒。新日珥的位置会避开前两道的起点，角间距、宽度、倾斜方向和起始时刻随种子变化。左右眼共用同一组参数。开门后的计时独立于日出进度，日轮升到最高处后火舌仍继续翻动。
+
+`GateSolar.ush` 使用现有湍流纹理扰动日轮外缘，日面和晨光调色共用这条轮廓。检查升起时的檐脊遮挡、停留时的弧线交替和熄灭时的余光。编辑器预览可加 `-GateSunSeed=541` 复现同一组日珥，去掉此参数恢复随机。在 `-GateReel -GateInspect` 下加 `-GateSunStudy`，可将日出段单独录入 `Saved/GateSunStudy/`，方便和前一次的 `Saved/GateReel/` 对照。修改参数连接或着色代码后，需通过 `Tools/Reality/BakeGatePassage.py` 更新 `M_GateDawn`。
+
 ### 建筑受光
 
-正式版 v0.1.15 从开门起向铜门、铜环、门框、台阶、龙柱、天空和云雾同步传递 `Dawn`。日轮位置沿用 `GateSunAxis.ush`。场景用门槛为局部原点，沿 +X 通向大殿，单位为厘米。`GateSunlight.ush` 根据檐脊高度、日轮视半径和受光点的位置近似计算可见日面比例。柱顶和龙角先受光，低处渐亮。配套的 `GateBronzeLight.ush` 计算门上青铜受光及间接反射。门仍在房间中显形和叩响时保持原照明。重播会清零门面日光。
+`GateSolar.ush` 按 `T_GateZenith` 的纹理坐标分别计算上檐顶边、檐下斜边和下檐瓦面，配合原画的颜色遮罩保留翘角之间的透光缺口。`GateHighCloud.ush` 按左右偏殿各自的脊线计算侧光，朝日一侧更亮。换远景原画时要重新标定这些位置。整柱的柱头和盘龙使用 `GateDragonColumn.ush` 里的几何法线、视线和日光方向，开门后先检查檐角透光，再看柱顶内侧的反光和背阴处的层次。
+
+正式版 v0.1.18 从开门起向铜门、铜环、门框、台阶、龙柱、天空和云雾同步传递 `Dawn`。日轮位置沿用 `GateSunAxis.ush`。场景用门槛为局部原点，沿 +X 通向大殿，单位为厘米。`GateSunlight.ush` 根据檐脊高度、日轮视半径和受光点的位置近似计算可见日面比例。柱顶和龙角先受光，低处渐亮。配套的 `GateBronzeLight.ush` 计算门上青铜受光及间接反射。门仍在房间中显形和叩响时保持原照明。重播会清零门面日光。
 
 `GateMasonry.ush` 使用世界空间法线和当前眼睛的观察方向计算日照与反射。`SunForgeGateSteps.cpp` 在生成台阶时把下一阶前沿的相对距离和高度写入 UV2，`GateTerrace.inl` 为平行栏杆写入前方望柱的相对距离和高度。随着太阳升高，踏面和扶手亮区扩展，立面与凹槽保留阴影。此方案近似重要遮挡，未为每件装饰单独生成实时投影。调整台阶轮廓后检查 UV2。调整大殿位置时需校对光照中的屋脊参数和远景纹理的飞檐坐标。
 
@@ -74,9 +82,11 @@
 | v0.1.4 | 开门 | 4、3、2，门槛低雾另采样 5 次 | 推荐值的 84% | 2× |
 | v0.1.5 和 v0.1.6 | 开门 | 两侧连续云层各 6 次，高空 2 次，门槛低雾 5 次 | 推荐值的 84% | 2× |
 
-v0.1.6 的门框共有 14,078 个三角面，石阶、盘龙柱、桥栏和前庭等合计 86,373 个。两组模型各在加载时合并为一个网格节。上述计数不包括门扇、铜环、天空和雾，实际帧率以头显测量为准。
+v0.1.18 保留 14,078 个三角面的门框。石阶、桥栏、前庭与柱下石墩共 28,925 个三角面。四根整柱分为两组，近景每根 32,176 个三角面，远景每根 8,076 个。石阶区域共 109,429 个三角面，较上一版减少 1,780 个。整柱使用一个材质槽和三张共享的 2K 贴图。面数统计不包含纹理采样和像素着色的开销。
 
-门框边界按左右眼位置分别计算。从 v0.1.3 起，在门框外提前结束着色，仅在边界展开时计算边缘波动。正式版 v0.1.15 和独立版 v0.1.7 均以推荐宽高的 84% 渲染，使用 2× MSAA，在设备支持时请求中档固定注视点渲染。配置参见 `Config/DefaultEngine.ini` 和 `Tools/Reality/GatePreviewEngine.ini`。比较性能时使用同一视角下的 PICO `PxrMetric` 帧率和 `FrmGpu`，区分叩门、门全开和透视结束三个时段。游戏日志的 `gameHz` 仅表示游戏逻辑更新频率。
+旧版 v0.1.17 的门框有 14,078 个三角面，石阶、柱身、桥栏和前庭合计 56,101 个。四条盘龙共用两份静态网格，每条近龙 22,900 个三角面，每条远龙 4,654 个。含四条龙的石阶区域合计 111,209 个三角面，额外增加四个单材质网格组件。这项统计不含门框、门扇、铜环、天空和雾，实际帧率以头显测量为准。
+
+门框边界按左右眼位置分别计算。从 v0.1.3 起，在门框外提前结束着色，仅在边界展开时计算边缘波动。正式版 v0.1.18 和独立版 v0.1.7 均以推荐宽高的 84% 渲染，使用 2× MSAA，在设备支持时请求中档固定注视点渲染。配置参见 `Config/DefaultEngine.ini` 和 `Tools/Reality/GatePreviewEngine.ini`。比较性能时使用同一视角下的 PICO `PxrMetric` 帧率和 `FrmGpu`，区分叩门、门全开和透视结束三个时段。游戏日志的 `gameHz` 仅表示游戏逻辑更新频率。
 
 ## 重建资源
 
@@ -85,3 +95,20 @@ v0.1.6 的门框共有 14,078 个三角面，石阶、盘龙柱、桥栏和前�
 1. 在项目根目录运行 `node Tools/Reality/BakeGateChasing.cjs`，从已有的 `SunSeal.r8` 和 `Thunder.r8` 生成 `T_GateChasing.tga`。用带 NumPy 的 Python 运行 `BakeGateFields.py` 生成云体切片和扰动数据，运行 `BakeGateEcho.py` 从两扇门的 FBX 计算回响数据。
 2. 在 UE 中运行 `BakeGateMedia.py` 生成体积纹理，然后运行 `BakeGatePassage.py` 生成门、云层、天空与石材的材质。修改 `Gate*.ush` 后需要重新运行材质脚本。更新同名源文件时，先在内容浏览器中重新导入已存在的纹理。
 3. 如需首次建立独立预览，使用 `ImportGateAudio.py` 导入音效，使用 `BakeGatePreview.py` 建立预览关卡。
+
+### 重建 Tripo 整柱
+
+游戏使用 `Art/Meshes/SM_GateDragonColumn` 和 `SM_GateDragonColumn_Far`。两根近柱和两根远柱各自共用一份资产，按位置选择，左右镜像。两排均以柱脚中心为原点，高约 363 厘米，龙头朝向阶梯内侧。石墩保留在桥体上。运行时日志应包含 `SunForgeGate stage=dragon-columns`。若出现 `column-fallback`，检查两份网格和材质是否齐全。
+
+1. 源文件在工程同级的 `ArtDelivery/Scenes/Reality/Art/Source/GateColumn_Tripo_01/DragonColumn.glb`，含 1,996,666 个三角面和三张 4K 贴图。保留这份原件即可离线重建，不需要再次调用付费接口。
+2. 从项目根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P Tools/Reality/PrepareGateColumn.py -- geometry unwrap bake export`。用 Blender 5.2 执行，将原件的底座对齐到柱心，焊接接缝，以 3.4 毫米体素重建表面，减面后展开 UV，再从原件投射底色、法线和表面参数。中间文件保留在 `Saved/ArtPreview/Tripo18/`。同级交付目录中的 `DragonColumn-Game.blend`、两份 FBX 和三张 PNG 会被覆盖，手工编辑前另存副本。
+3. 用 UE 的 `-run=pythonscript` 执行 `Tools/Reality/ImportGateColumn.py`，导入三张共用贴图和两份 FBX，重建 `M_GateDragonColumn` 并检查 UV、尺寸、材质槽和碰撞。法线贴图在导入时翻转绿色通道。ORM 的红色通道是高模烘焙的局部遮蔽，绿色来自原件粗糙度，蓝色按铜色装饰与灰石的色差估算金属度。
+4. 仅修改日照或材质时可单独运行 `Tools/Reality/BakeGateColumn.py`。若修改共享的日照、门洞或眩光代码，整柱和桥面材质均要重新生成。用 `-GateInspect -GateDetails` 检查整柱、龙头与柱座接缝，再从门口检查前后排是否互相遮挡。
+
+### 重建旧版盘龙（整柱加载失败时备用）
+
+旧版用 `Art/Meshes/SM_GateDragon` 和 `SM_GateDragon_Far`，均以柱基中心为原点，厘米制。局部 +X 指向石阶，+Y 指向玩家，+Z 向上。左右镜像由 `SunForgeGateSteps.cpp` 设置。近、远两排按柱位固定选用各自网格，转头不会切换模型。龙角、鬃毛、卷须、上下颌、鳞片和趾爪是实体几何。请在门内外和侧面分别检查剪影、龙须和爪尖位置。
+
+1. 使用 Blender 5.2 运行 `blender --background --factory-startup --python-exit-code 1 --python Tools/Reality/SculptGateDragon.py`。脚本在项目同级的 `ArtDelivery/Scenes/Reality/Art/Source/GateDragon_01/` 生成 Blender 母版，在 `Art/Models/` 生成两份 FBX。重新生成会替换同名文件，手工精修前请另存母版。
+2. 用 UE 的 `-run=pythonscript` 运行 `Tools/Reality/ImportGateDragon.py`，导入两份网格，检查顶点色、三组 UV、碰撞、材质槽和构建设置。程序和 `Tools/Build-Pico.ps1` 共用上述资源路径。
+3. 顶点色记录带遮蔽的颜色，UV0 控制表面斑驳，UV1 存金属类型和环境遮蔽。`GateMasonry.ush` 在 UV2.x 为负时读取盘龙数据，按区间区分磨亮的铜面、弧形鳞缘与鬃毛刻线。调整缠绕轨迹或肢体位置时，同步核对 `CoilAngle`、`CoilAtHeight` 和落爪处的接触阴影。

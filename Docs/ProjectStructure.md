@@ -76,7 +76,7 @@ Content/SunForgeVR/
 
 ## 片头与启动流程
 
-SunForge VR v0.1.15 在片名消散时播放 `SW_GateMusic`《门外》。「现实世界」题字和两声空间音效使用开场出生点沿世界 +X 方向 2.5 米处的固定位置。题字消散后保留透视，在同一关卡内生成青铜门。门由 `Art/BP_Reality_Gate_01` 提供，门框、门后石阶、日出和开门落尘由 `Source/SunForgeVR/Reality/` 与对应材质共同呈现。修改材质和检查开门时序时参阅[青铜门文档](Opening/GatePreview.md)。
+SunForge VR v0.1.18 在片名消散时播放 `SW_GateMusic`《门外》。「现实世界」题字和两声空间音效使用开场出生点沿世界 +X 方向 2.5 米处的固定位置。题字消散后保留透视，在同一关卡内生成青铜门。门由 `Art/BP_Reality_Gate_01` 提供，门框、门后石阶、日出和开门落尘由 `Source/SunForgeVR/Reality/` 与对应材质共同呈现。修改材质和检查开门时序时参阅[青铜门文档](Opening/GatePreview.md)。
 
 正式游戏和独立预览共用 `SW_GateVisitor`（远处三声叩门）、`SW_GateApproach`（门靠近）、`SW_GateKnock`（铜环落下）和 `SW_GateRumble`（开门）。引路人试音 `SW_GateGuide` 与独立关卡 `L_GatePreview` 仅打入 SunForge Gate v0.1.7。`SW_Window`《窗边》保留在源工程中，正式包不使用。金流仍只供独立预览，正式开场不请求空间扫描，也不播放旧版日印和云雷纹。
 

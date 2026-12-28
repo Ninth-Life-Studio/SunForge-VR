@@ -21,7 +21,7 @@ if (!$AndroidHome) { $AndroidHome = $env:ANDROID_SDK_ROOT }
 if (!$AndroidHome -or !$JavaHome) { throw 'Supply -AndroidHome and -JavaHome or set ANDROID_HOME and JAVA_HOME.' }
 if (!$ArchiveDirectory) {
     $leaf = if ($GatePreview) { 'GatePreview-v08' } elseif ($GoldPreview) { 'GoldPreview-v02' }
-        elseif ($MeshPreview) { 'MeshPreview-v01' } else { 'Reality-v15' }
+        elseif ($MeshPreview) { 'MeshPreview-v01' } else { 'Reality-v18' }
     $ArchiveDirectory = Join-Path (Split-Path -Parent $projectDir) "Builds\SunForgeVR\$leaf"
 }
 # UE 5.9 passes the final NDK path component to Gradle as the NDK version.

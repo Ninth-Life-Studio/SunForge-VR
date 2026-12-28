@@ -14,7 +14,7 @@
 
 ## 当前工程
 
-- **SunForge VR v0.1.15** 从 `L_Opening` 播放 [22.4 秒片头](Content/Movies/SunForgeVR/Opening.mp4)。片名消散时（第 7.80 秒）响起《门外》。片名结束后留出 1.5 秒黑场，再依次显示程序开发唐世一、美术设计田原野和项目总监孔祥龙。每张署名含进退场共 4 秒，卡片间留 0.3 秒黑场。署名结束后用 2.6 秒渐亮到实际房间。日轮与「现实世界」依次出现，随后笔画化为火星。
+- **SunForge VR v0.1.18** 从 `L_Opening` 播放 [22.4 秒片头](Content/Movies/SunForgeVR/Opening.mp4)。片名消散时（第 7.80 秒）响起《门外》。片名结束后留出 1.5 秒黑场，再依次显示程序开发唐世一、美术设计田原野和项目总监孔祥龙。每张署名含进退场共 4 秒，卡片间留 0.3 秒黑场。署名结束后用 2.6 秒渐亮到实际房间。日轮与「现实世界」依次出现，随后笔画化为火星。
 - 题字消散后保留透视，三声叩门过后，青铜门缓缓显形并靠近。玩家提环、松手，金光沿浮雕传开，门扇转动，灰尘落下。日光沿殿脊向飞檐展开，日轮越过屋脊时，正视可见柔和透光，稍微偏头可见轻微的棱镜折射。日光随太阳升高照到盘龙柱、石栏、石阶和铜门，踏面阴影逐渐缩短。日轮短暂停留后熄灭。本版没有引路人语音，不扫描房间，旧版日印、云雷纹和金流仍只供预览。
 - 编辑器默认打开 `L_Startup`，方便直接测试手势。正式开场在同一关卡内完成，片头或透视失败时才回退至手势测试。开发版也可通过 `-SkipOpening` 跳过片头。
 - 在手势测试关卡，`ASunForgeGameMode` 默认生成 `ASunForgePawn`。相机跟随头显，使用 Local 追踪原点。关卡中的 PlayerStart 表示初始视点，当前高度为 160 厘米。
@@ -67,7 +67,7 @@
 .\Tools\Build-Pico.ps1 -EngineRoot 'D:\Engine\Unreal\UE_5.9' -AndroidHome "$env:LOCALAPPDATA\Android\Sdk" -JavaHome 'D:\AndroidStudio\jbr'
 ```
 
-脚本先编译 Win64 编辑器模块，再打包片头、MR 题字、青铜门演出和手势测试关卡，最后验证 APK 签名。默认输出到仓库同级的 `Builds/SunForgeVR/Reality-v15/Android_ASTC/`，可用 `-ArchiveDirectory` 指定其他目录。脚本使用本地测试签名，不会安装到设备。上架时需另配发行签名。
+脚本先编译 Win64 编辑器模块，再打包片头、MR 题字、青铜门演出和手势测试关卡，最后验证 APK 签名。默认输出到仓库同级的 `Builds/SunForgeVR/Reality-v18/Android_ASTC/`，可用 `-ArchiveDirectory` 指定其他目录。脚本使用本地测试签名，不会安装到设备。上架时需另配发行签名。
 
 加 `-GatePreview` 可另打 **SunForge Gate v0.1.7**，直接进入青铜门预览。该包保留引路人试音和双手捏合重播，正式包不含试音或独立预览关卡。
 
