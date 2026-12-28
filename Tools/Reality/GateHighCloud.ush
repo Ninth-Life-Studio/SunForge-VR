@@ -58,31 +58,32 @@
     float3 twilight = cold + float3(.66,.112,.033) * (dawnGlow+.42*sfAfterglow)*luma;
     col = lerp(twilight,col,max(sfDay,sfFire));
     // Keep first light warm while the palace and clouds are still blue.
-    col += (1.-col)*sfRoofLight;
+    col += (1.-col)*saturate(sfRoofLight);
 }
 
-// Secondary roofs share the painted hall's perspective. The central ridge
-// casts a longer shadow over its lower storey than over the outer pavilions.
-[branch] if (ray.x>.805 && sfHall.y>519. && sfHall.y<573.
-             && abs(sfHall.x-763.)<227. && sfDeath<.8)
+// The two pavilions are offset in the painting. Follow the short flat
+// ridges, both finials, the inner hips and the longer outer tile runs.
+[branch] if (ray.x>.805 && sfHall.y>522. && sfHall.y<555.
+             && abs(sfHall.x-763.)>129. && abs(sfHall.x-763.)<221. && sfDeath<.75)
 {
-    float xWing=abs(sfHall.x-763.);
-    float wingDx=saturate((abs(xWing-174.)-12.)/27.);
-    float wingY=532.+11.1*wingDx*(2.-wingDx);
-    float wingDy=sfHall.y-wingY;
-    float tip=1.-smoothstep(36.,42.,abs(xWing-174.));
-    float litEave=tip*(1.-smoothstep(.2,1.28+.54*sfTexelSpan,abs(wingDy-.6)));
-    float sloping=tip*smoothstep(-.9,1.,wingDy)*(1.-smoothstep(540.,547.,sfHall.y));
-    float wingSun=smoothstep(-.053,.144,sfAltitude)*(1.-smoothstep(.19,.46,sfAltitude));
-    float tile=1.-smoothstep(.43,.98,FrontSky.r);
-    float3 wingLit=float3(.59,.312,.106)*litEave*tile;
-    wingLit+=float3(.149,.047,.009)*sloping*(.55+FrontSky.g)*tile;
-    float hallSlope=saturate((xWing-84.)/35.);
-    float hallY=526.5+7.1*hallSlope*(2.-hallSlope);
-    float upper=smoothstep(84.,102.,xWing)*(1.-smoothstep(116.,123.,xWing));
-    float hallDy=sfHall.y-hallY;
-    float sideGlow=upper*exp2(-abs(hallDy)*.74);
-    float lower=smoothstep(.013,.226,sfAltitude)*(1.-smoothstep(.30,.60,sfAltitude));
-    float3 edges=wingLit*wingSun+float3(.31,.124,.028)*sideGlow*lower;
-    col+=(1.-saturate(col))*edges*(1.-smoothstep(.02,.75,sfDeath));
+    float side=sfHall.x<764. ? -1. : 1.;
+    float local=(sfHall.x-(side<0. ? 590. : 934.))*side;
+    float dx=abs(local);
+    float outward=smoothstep(3.,11.,local);
+    float slope=saturate((dx-12.8)/lerp(17.,23.,outward));
+    float roofY=532.35+(9.35+1.91*outward)*slope*(2.-slope);
+    float end=1.-smoothstep(lerp(29.,37.,outward),lerp(33.,41.,outward),dx);
+    float ornament=1.-smoothstep(.46,2.10,abs(dx-12.7));
+    float dy=sfHall.y-roofY;
+    float aa=clamp(sfTexelSpan*.5,.48,1.28);
+    float lip=1.-smoothstep(.14,1.14+aa,abs(dy-.45));
+    float horn=ornament*(1.-smoothstep(.22,1.14+aa,abs(sfHall.y-529.7)));
+    float facing=lerp(1.,.48,smoothstep(-10.,26.,local));
+    float tile=1.-smoothstep(.41,.99,FrontSky.r);
+    float edge=(lip+.8*horn)*(.49+.51*tile);
+    float broad=exp2(-abs(dy)*.74)*(.58+.42*tile);
+    float early=smoothstep(-.068,.064,sfAltitude)*(1.-smoothstep(.18,.452,sfAltitude));
+    float wingSun=(early+.12*sfDay)*end*facing*(1.-smoothstep(.02,.66,sfDeath));
+    float3 wingLight=float3(.87,.485,.149)*edge+float3(.38,.113,.025)*broad;
+    col+=(1.-saturate(col))*saturate(wingLight*wingSun);
 }

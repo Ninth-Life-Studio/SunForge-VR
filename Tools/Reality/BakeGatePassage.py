@@ -1,113 +1,19 @@
 """Rebuild just the materials of the stand-alone Gate inspection map in UE 5.9."""
 from pathlib import Path
+import sys
 import unreal as u
 
-root = '/Game/SunForgeVR/Scenes/Reality/Art/'
-source = Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).parent/'ArtDelivery/Scenes/Reality/Art/Textures'
-lib, graph, tools = u.EditorAssetLibrary, u.MaterialEditingLibrary, u.AssetToolsHelpers.get_asset_tools()
-mp = u.MaterialProperty
+# UE runs commandlets by file path without adding their directory to sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from GateMaterialCommon import (
+        aperture, begin, clip, custom, daylight, end, graph, lib, mp, node, on_surface,
+        prop, root, save, shader, source, texture, tools,
+    )
+finally:
+    sys.path.pop(0)
 
-def prop(obj, **values):
-    for key, value in values.items():
-        obj.set_editor_property(key, value)
-    return obj
 
-def save(asset):
-    assert lib.save_loaded_asset(asset, False)
-    u.log('GATE_PASSAGE ' + asset.get_path_name())
-
-def texture(name):
-    path = root+'Textures/'+name
-    if not lib.does_asset_exist(path):
-        task = prop(u.AssetImportTask(),filename=str(source/(name+'.png')),destination_path=root+'Textures',
-                    destination_name=name,automated=True,replace_existing=False,save=False,async_=False)
-        tools.import_asset_tasks([task])
-        assert task.get_objects()
-    t = lib.load_asset(path)
-    assert t
-    tile = name in ('T_GateBasalt','T_GateRelief')
-    mode = u.TextureAddress.TA_WRAP if tile else u.TextureAddress.TA_CLAMP
-    if tile:
-        prop(t,power_of_two_mode=u.TexturePowerOfTwoSetting.RESIZE_TO_SPECIFIC_RESOLUTION,
-             resize_during_build_x=1024,resize_during_build_y=1024)
-    prop(t, srgb=True, address_x=mode,address_y=mode,
-         mip_gen_settings=u.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP if tile else u.TextureMipGenSettings.TMGS_NO_MIPMAPS,never_stream=True)
-    save(t)
-    return t
-
-def begin(name,masked=True,lit=False):
-    global mat
-    path = root+'Materials/'+name
-    mat = lib.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name,root+'Materials',u.Material,u.MaterialFactoryNew())
-    assert mat
-    graph.delete_all_material_expressions(mat)
-    prop(mat, shading_model=u.MaterialShadingModel.MSM_DEFAULT_LIT if lit else u.MaterialShadingModel.MSM_UNLIT,
-         blend_mode=u.BlendMode.BLEND_MASKED if masked else u.BlendMode.BLEND_OPAQUE,
-         two_sided=not lit, use_alpha_to_coverage=False, opacity_mask_clip_value=.5)
-
-def node(kind,x,y,**values):
-    return prop(graph.create_material_expression(mat,kind,x,y),**values)
-
-def custom(inputs,code,label,mask=True,translucent=False):
-    out=node(u.MaterialExpressionCustom,-610,-60,description=label,
-        inputs=[prop(u.CustomInput(),input_name=k) for k in inputs],
-        output_type=u.CustomMaterialOutputType.CMOT_FLOAT4 if mask else u.CustomMaterialOutputType.CMOT_FLOAT3,
-        code=code)
-    for name, expr in inputs.items():
-        assert graph.connect_material_expressions(expr,'',out,name)
-    if mask:
-        for color,slot,y in [(True,mp.MP_EMISSIVE_COLOR,-90),(False,mp.MP_OPACITY if translucent else mp.MP_OPACITY_MASK,140)]:
-            sw=node(u.MaterialExpressionComponentMask,-240,y,r=color,g=color,b=color,a=not color)
-            assert graph.connect_material_expressions(out,'',sw,'')
-            assert graph.connect_material_property(sw,'',slot)
-    else:
-        assert graph.connect_material_property(out,'',mp.MP_EMISSIVE_COLOR)
-    save(mat)
-
-# For either eye the line to a fragment must cross the physical bronze doorway.
-# The signed distance is multiplied by ray.x so the formula remains continuous
-# at grazing angles. During the transfer the boundary moves around the viewer.
-clip = """
-float3 ray = -normalize(ToEye);
-float3 eye = EyePos.xyz - PortalCentre.rgb;
-float2 hit = eye.yz * ray.x + ray.yz * max(0.1,-eye.x);
-float2 sides = float2(118.6,171.6) * ray.x - abs(hit);
-float margin = min(sides.x,sides.y);
-float sweep = Passage.r;
-float light = Passage.g;
-float timeS = Passage.b;
-float wash=0.;
-[branch] if (sweep<.999)
-{
-    float edge = margin;
-    [branch] if (sweep>.0)
-    {
-        float wave = sin(dot(ray,float3(9,16,6))+timeS*.83) + .45*sin(dot(ray,float3(24,7,31))-timeS*1.1);
-        edge += sweep*(515.0 + (1.0-sweep)*wave*65.);
-        wash = (1.-smoothstep(0., 24.+sweep*42., abs(edge))) * smoothstep(0.,.025,sweep)*(1.-smoothstep(.7,1.,sweep));
-    }
-    [branch] if(edge<0.) return float4(0.,0.,0.,0.);
-}
-float keep=1.;
-"""
-end = """
-col = lerp(col,float3(1.,.818,.466),saturate(wash*.92 + light*.72));
-return float4(col,keep);
-"""
-def aperture():
-    return {'Dawn':node(u.MaterialExpressionVectorParameter,-1810,-920,parameter_name='Dawn',default_value=u.LinearColor(1,0,0,1)),
-            'ToEye':node(u.MaterialExpressionCameraVectorWS,-1160,-760),
-            'EyePos':node(u.MaterialExpressionCameraPositionWS,-1160,-580),
-            'PortalCentre':node(u.MaterialExpressionVectorParameter,-1160,-380,parameter_name='PortalCentre',default_value=u.LinearColor(70,0,172,1)),
-            'Passage':node(u.MaterialExpressionVectorParameter,-1160,-160,parameter_name='Passage',default_value=u.LinearColor(1,0,0,1))}
-
-def shader(name):
-    return (Path(__file__).resolve().parent/(name+'.ush')).read_text(encoding='utf-8-sig')
-def daylight(point):
-    # Space shared by moving bronze, threshold meshes and the cloud banks.
-    return (shader('GateSunAxis')+'float3 sfPoint='+point+';\n'+shader('GateSunlight'))
-def on_surface(pin):
-    return daylight(pin+'.xyz-PortalCentre.rgb+float3(-6.5,0.,172.)')
 def weather():
     mat.set_editor_property("FloatPrecisionMode",u.MaterialFloatPrecisionMode.MFPM_FULL)
     args=aperture()
@@ -130,8 +36,15 @@ float entryRange=length(ProxyPos.xyz-EyePos.xyz);
 float stopRange=OpaqueZ>0.01 ? min(OpaqueZ,50000.)*(entryRange/max(ProxyZ,0.1)) : 50000.;
 """
 dawn, horizon = (texture(name) for name in ('T_GateZenith','T_GateHorizon'))
-begin('M_GateDawn')
+mat=begin('M_GateDawn')
 inputs=weather()
+# Three parallel prominence lifecycles. Vector parameters expose RGB to the
+# custom node. The defaults give the material editor a representative still.
+for i,(name,values) in enumerate([
+        ('ArcX',(.28,-.88,.73)), ('ArcY',(.96,-.475,-.683)),
+        ('ArcLife',(.58,.34,.81)), ('ArcWidth',(.16,.22,.13)), ('ArcLean',(-.42,.78,-.61))]):
+    inputs[name]=node(u.MaterialExpressionVectorParameter,-1930,810+205*i,
+                      parameter_name=name,default_value=u.LinearColor(*values,1))
 for i,(name,tex) in enumerate([('FrontSky',dawn), ('BackSky',horizon)]):
     sample=node(u.MaterialExpressionTextureSample,-1150,60+i*325,texture=tex,sampler_type=u.MaterialSamplerType.SAMPLERTYPE_COLOR)
     coords=node(u.MaterialExpressionTextureCoordinate,-1490,60+i*325,coordinate_index=i)
@@ -160,18 +73,18 @@ col=lerp(col,float3(.031,.074,.089),Bands.y*step(0.,ray.z));
 }
 """ + shader('GateSunAxis')+shader('GateSolar')+shader('GateHighCloud')+shader('GateOptics')+end,'World-space sun and high atmosphere')
 
-begin('M_GateCloud',False)
+mat=begin('M_GateCloud',False)
 prop(mat,blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
 inputs=volume()
 inputs['BankID']=node(u.MaterialExpressionTextureCoordinate,-1100,330,coordinate_index=0)
 custom(inputs,clip+depth_limit+on_surface('ProxyPos')+shader('GateCloud'),'Depth limited volume under bridge',True,True)
 
-begin('M_GateSpill',False)
+mat=begin('M_GateSpill',False)
 prop(mat,blend_mode=u.BlendMode.BLEND_TRANSLUCENT)
 custom(volume(),depth_limit+daylight('float3(0.,0.,33.)')+shader('GateSpill'),'Depth limited mist through moving gap',True,True)
 
 marble,relief=texture('T_GateBasalt'),texture('T_GateRelief')
-begin('M_GateStone')
+mat=begin('M_GateStone')
 inputs=aperture()
 mat.set_editor_property("FloatPrecisionMode",u.MaterialFloatPrecisionMode.MFPM_FULL)
 inputs['StonePos']=node(u.MaterialExpressionWorldPosition,-1510,500,world_position_shader_offset=u.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
@@ -216,7 +129,7 @@ def arrival(pins):
                           default_value=u.LinearColor(0,0,0,1))
     pins['Form']=node(u.MaterialExpressionScalarParameter,-2130,-260,parameter_name="Form",default_value=1.)
 
-begin('M_GateVeil',False)
+mat=begin('M_GateVeil',False)
 prop(mat,blend_mode=u.BlendMode.BLEND_TRANSLUCENT,two_sided=True,disable_depth_test=False)
 mat.set_editor_property("FloatPrecisionMode",u.MaterialFloatPrecisionMode.MFPM_FULL)
 custom({'UV':node(u.MaterialExpressionTextureCoordinate,-1160,-90,coordinate_index=0),
@@ -225,7 +138,7 @@ custom({'UV':node(u.MaterialExpressionTextureCoordinate,-1160,-90,coordinate_ind
         'Form':node(u.MaterialExpressionScalarParameter,-1160,430,parameter_name='Form',default_value=1.)},
        shader('GateFold')+shader('GateVeil'),'Spatial fold over system passthrough',True,True)
 
-begin('M_GateFrame')
+mat=begin('M_GateFrame')
 inputs={'ToEye':node(u.MaterialExpressionCameraVectorWS,-1160,-660),
         'SurfaceN':node(u.MaterialExpressionPixelNormalWS,-1160,-430),
         'Stone':node(u.MaterialExpressionVertexColor,-1160,-180),
@@ -241,7 +154,7 @@ custom(inputs,casting+shader('GateFrame')+shader('GateBronzeLight')+
        'return float4(col+sfEdge+sfAddition,sfKeep);','Cast bronze with incident sunrise')
 
 # A dedicated material keeps the signed-off bronze and its source maps unchanged.
-begin('M_GateResponse',True,True)
+mat=begin('M_GateResponse',True,True)
 for i,(suffix,sampler,outputs) in enumerate([
     ('BC','COLOR',[('',mp.MP_BASE_COLOR)]),
     ('ORM','MASKS',[('R',mp.MP_AMBIENT_OCCLUSION),('G',mp.MP_ROUGHNESS),('B',mp.MP_METALLIC)]),
@@ -280,7 +193,7 @@ float sfAccess=saturate(FinishMap.r);
 float sfFinish=saturate(.72*(1.-FinishMap.g)+.28*FinishMap.b);
 """+shader('GateBronzeLight')+shader('GateEcho'),'Door and ring, relief echo and reflected dawn')
 
-begin('M_GateDust',False)
+mat=begin('M_GateDust',False)
 prop(mat,blend_mode=u.BlendMode.BLEND_TRANSLUCENT,two_sided=True,disable_depth_test=False)
 mat.set_editor_property("FloatPrecisionMode",u.MaterialFloatPrecisionMode.MFPM_FULL)
 dust_flow=lib.load_asset(root+'Textures/T_GateTurbulence')
@@ -295,7 +208,7 @@ custom({
     'ProxyZ':node(u.MaterialExpressionPixelDepth,-1510,630),
 },shader('GateDust'),'Backlit dust from the bronze lintel and sockets',True,True)
 
-begin('M_GateEmber',False)
+mat=begin('M_GateEmber',False)
 assert graph.connect_material_property(node(u.MaterialExpressionVertexColor,-360,0),'',mp.MP_EMISSIVE_COLOR)
 save(mat)
 u.log('GATE_PASSAGE_READY')

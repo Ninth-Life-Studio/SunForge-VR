@@ -17,6 +17,7 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
 #include "ProceduralMeshComponent.h"
 #include "Sound/SoundAttenuation.h"
@@ -56,6 +57,58 @@ namespace GatePassage
     {
         T = FMath::Clamp(T,0.f,1.f);
         return T*T*T*(10.f+T*(6.f*T-15.f));
+    }
+
+    // Build the whole short cue once per knock. Keep successive eruptions
+    // apart, but allow either side to ignite next, with irregular timing.
+    constexpr float ArcInterval=1.75f;
+    void PlanProminences(TArray<float>& Angles, int32 Seed)
+    {
+        FRandomStream Layout{Seed};
+        Angles.Reset();
+        float Azimuth=Layout.FRandRange(-UE_PI,UE_PI);
+        const int32 Count=4+FMath::FloorToInt(SkyEnd/ArcInterval);
+        for (int32 I=0; I<Count; ++I)
+        {
+            if (I>0)
+                Azimuth=FMath::UnwindRadians(Azimuth+Layout.FRandRange(1.68f,2.f*UE_PI-1.68f));
+            if (I>1)
+            {
+                // A fading loop can still be visible two beats later.
+                const float Gap=FMath::UnwindRadians(Azimuth-Angles[I-2]);
+                if (FMath::Abs(Gap)<.83f)
+                    Azimuth=FMath::UnwindRadians(Angles[I-2]+(Gap<0.f ? -.83f : .83f));
+            }
+            Angles.Add(Azimuth);
+        }
+    }
+
+    // Three parallel RGB lanes shared by both eyes. The latest possible end
+    // (.70 + 4.50 s) precedes lane reuse (3 * 1.75 s), even at low FPS.
+    void UpdateProminences(UMaterialInstanceDynamic& Sky, int32 Seed, float Seconds, const TArray<float>& Angles)
+    {
+        const int32 Tick=FMath::FloorToInt(Seconds/ArcInterval);
+        FLinearColor AxisX{}, AxisY{}, Phase{}, Breadth{}, Lean{};
+        for (int32 I=0; I<3; ++I)
+        {
+            const int32 Event=Tick+3-I;
+            const int32 Lane=Event%3;
+            FRandomStream Shape{int32(HashCombineFast(uint32(Seed),uint32(Event)))};
+            const float Delay=Shape.FRandRange(0.f,.70f);
+            const float Lifetime=Shape.FRandRange(3.26f,4.50f);
+            const float T=FMath::Clamp((Seconds-(Event-3)*ArcInterval-Delay)/Lifetime,0.f,1.f);
+            const float Tilt=Shape.FRandRange(-.86f,.86f);
+            const float Angle=Angles[Event]+Tilt*.21f*Ease(T);
+            FMath::SinCos(&AxisY.Component(Lane),&AxisX.Component(Lane),Angle);
+            Phase.Component(Lane)=T;
+            Breadth.Component(Lane)=Shape.FRandRange(.106f,.237f);
+            Lean.Component(Lane)=Tilt;
+        }
+        Sky.SetVectorParameterValue(TEXT("ArcX"),AxisX);
+        Sky.SetVectorParameterValue(TEXT("ArcY"),AxisY);
+        Sky.SetVectorParameterValue(TEXT("ArcLife"),Phase);
+        Sky.SetVectorParameterValue(TEXT("ArcWidth"),Breadth);
+        Sky.SetVectorParameterValue(TEXT("ArcLean"),Lean);
     }
 
     void MakeSky(UProceduralMeshComponent* Mesh)
@@ -189,7 +242,7 @@ namespace GatePassage
 
 ASunForgeGatePreviewMode::ASunForgeGatePreviewMode()
 {
-    DefaultPawnClass = ASunForgeGatePawn::StaticClass();
+    DefaultPawnClass = ASunForgeGatePreviewPawn::StaticClass();
 }
 
 ASunForgeGatePawn::ASunForgeGatePawn()
@@ -282,8 +335,9 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
         ReelFrame=0;
         bInspect=FParse::Param(FCommandLine::Get(),TEXT("GateInspect"));
         bDetails=bInspect && FParse::Param(FCommandLine::Get(),TEXT("GateDetails"));
+        bSunStudy=bInspect && !bDetails && FParse::Param(FCommandLine::Get(),TEXT("GateSunStudy"));
         IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir()/
-            (bDetails ? TEXT("GateDetails") : TEXT("GateReel"))),true);
+            (bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))),true);
     }
 #endif
     bAuto = !bHeadset && FParse::Param(FCommandLine::Get(),TEXT("GateAuto"));
@@ -430,7 +484,10 @@ void ASunForgeGatePawn::ShowPassage(float Spread,float Gleam)
 {
     using namespace GatePassage;
     const FLinearColor Dawn(FMath::Clamp((OpenTime-SunriseDelay)/SunriseSeconds,0.f,1.f),
-        FMath::Clamp((OpenTime-SunsetStart)/ExtinguishSeconds,0.f,1.f),0.f,1.f);
+        FMath::Clamp((OpenTime-SunsetStart)/ExtinguishSeconds,0.f,1.f),
+        OpenTime+float(SolarSeed & 65535)*(64.f/65536.f),1.f);
+    if (OpenTime < SunsetStart+ExtinguishSeconds*.56f)
+        UpdateProminences(*SkyMat.Get(),SolarSeed,OpenTime,SolarAngles);
     for (UMaterialInstanceDynamic* Part : {SkyMat.Get(),StepMat.Get(),CloudMat.Get(),SpillMat.Get(),
                                              FrameMat.Get(),DoorMat.Get(),RingMat.Get()})
         Part->SetVectorParameterValue(TEXT("Dawn"),Dawn);
@@ -522,6 +579,12 @@ void ASunForgeGatePawn::Enter(EStage Next)
     case EStage::Resonance:
     {
         Log("knock");
+        SolarSeed=int32(FPlatformTime::Cycles() & 0x7fffffffu);
+#if WITH_EDITOR
+        FParse::Value(FCommandLine::Get(),TEXT("GateSunSeed="),SolarSeed);
+        UE_LOG(LogTemp,Display,TEXT("Gate sunrise seed=%d"),SolarSeed);
+#endif
+        GatePassage::PlanProminences(SolarAngles,SolarSeed);
         Sound(Strike,.86f,RingPoint());
         // Keep the sky far away, but use the real position of each eye for the aperture.
         Sky->SetWorldLocation(Anchor);
@@ -798,9 +861,10 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
                 }
             }
         }
-        if(bCapture)
+        if(bCapture && (!bSunStudy || (ReelLift>=0 && ReelFrame-ReelLift>=150)))
         {
-            const FString FramePath=FPaths::ProjectSavedDir()/(bDetails ? TEXT("GateDetails") : TEXT("GateReel"))/
+            const FString FramePath=FPaths::ProjectSavedDir()/
+                (bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))/
                 FString::Printf(TEXT("SunForge-%04d.png"),ReelFrame);
             FScreenshotRequest::RequestScreenshot(FramePath,false,false,false,FIntRect(),true);
         }

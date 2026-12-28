@@ -113,6 +113,8 @@ private:
     float ApproachTime = 0.f;
     float DoorAngle = 0.f;
     float OpenTime = 0.f;
+    int32 SolarSeed = 0;
+    TArray<float> SolarAngles;
     bool bHeadset = false;
     bool bAuto = false;
     bool bStandalone = false;
@@ -123,6 +125,7 @@ private:
     int32 ReelFrame = INDEX_NONE;
     bool bInspect = false;
     bool bDetails = false;
+    bool bSunStudy = false;
     bool bExitReview = false;
     int32 ReelLift = INDEX_NONE;
 #endif
