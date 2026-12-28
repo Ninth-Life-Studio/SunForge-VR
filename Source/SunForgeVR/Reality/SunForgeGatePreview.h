@@ -87,6 +87,7 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CloudMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StepMat;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ColumnMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RingMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DoorMat;
     UPROPERTY() TObjectPtr<USoundWave> Slide;

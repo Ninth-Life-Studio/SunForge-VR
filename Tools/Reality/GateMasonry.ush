@@ -73,6 +73,57 @@ float3 sfRake=(sfBase*.42+sfDye*(.049+.146*metal))*sfSideLight
               +sfDye*metal*(.033+.14*gilt)*sfOpenSky*sfOpenSky
               +sfDye*(.21+.21*gilt)*sfBronze;
 col+=sfRadiance*sfFlux*(sfDirect+sfRake*sfTexture*(1.-.75*sfSlab));
+// The upper limb clears the skyline before the centre does. At this
+// shallow angle only the inward lip, the finial and proud relief catch it.
+// Use actual normals and occlusion so the dark side never gets an outline.
+float sfFirstRay=smoothstep(-.222,-.055,sfClearance)*(1.-smoothstep(.09,.34,sfAltitude));
+float sfLip=sfInside*.82+N.z*.76;
+float sfGrazing=saturate(1.-sfNdotV);
+float sfCrown=sfGrazing*sfGrazing*smoothstep(-.22,.105,sfNdotL)*smoothstep(.04,.74,sfLip);
+float sfBevel=sfUp*sfUp*metal*saturate(.51+.49*sfInside)*smoothstep(-.11,.14,sfNdotL);
+float sfKiss=(sfCrown*(.28+.64*metal)+.18*sfBevel)*sfTexture*sfFirstRay;
+col+=float3(1.,.489,.153)*sfKiss*sfShelter*sfShadow*(1.-stair)*sfLit;
+// The dragon has no risers to cast shadows. Its negative UV2 stores the
+// burnished edge and contact bake, unlike the positive stair blocker pairs.
+// Restrict the broad sky reflection to worn ridges, leaving eye sockets
+// and gaps between adjacent scales in umber and verdigris.
+[branch] if(SunBlock.x<-.5)
+{
+    float polish=saturate(-1.-SunBlock.x);
+    float cavity=saturate(-SunBlock.y);
+    float tooling=0.;
+    // The plate coordinates follow the actual cupped perimeter, so the
+    // chisel lines don't slide or stretch across a bend of the neck.
+    if(SunBlock.x<-2.5)
+    {
+        float across=abs(1.+SunBlock.y);
+        cavity=ao;
+        if(SunBlock.x<-4.5)
+        {
+            float swept=-5.-SunBlock.x;
+            float flute=abs(across-.28-.17*swept);
+            tooling=1.-smoothstep(.008,.095,flute);
+            polish=.30+.35*across+.23*swept-.23*(1.-smoothstep(0.,.16,abs(flute-.13)));
+        }
+        else
+        {
+            float along=-3.-SunBlock.x;
+            float border=min(along,1.-across);
+            tooling=(1.-smoothstep(.014,.07,abs(border-.098)))*(1.-smoothstep(.14,.59,along));
+            float groove=1.-smoothstep(.008,.066,abs(border-.185));
+            polish=.26+.27*saturate(1.-along*2.)-.18*groove+.10*wear;
+        }
+    }
+    float lip=smoothstep(.36,.93,polish);
+    float mottling=saturate(surface.g*4.6+scroll.r*1.3+wear*.55-.095);
+    float verdigris=(1.-smoothstep(.18,.54,mottling+.17*polish))*(1.-lip);
+    float3 alloy=lerp(float3(.115,.268,.25),float3(.77,.61,.45),smoothstep(.12,.55,polish));
+    alloy=lerp(alloy,float3(1.16,1.11,.94),lip);
+    alloy=lerp(alloy,float3(.08,.48,.61),verdigris);
+    float etched=saturate(.083+polish*1.85);
+    col*=alloy*etched*(.21+1.12*cavity)*(.24+1.11*mottling);
+    col+=sfRadiance*(.012+.20*lip+.32*tooling)*sfLit*cavity*sfTexture*(.34+.66*sfOpenSky);
+}
 // Aerial perspective increases with the real distance, not camera yaw.
 float distanceCm=length(StonePos.xyz-EyePos.xyz);
 float haze=.021*smoothstep(380.,1490.,distanceCm)+.37*smoothstep(1100.,3670.,distanceCm);

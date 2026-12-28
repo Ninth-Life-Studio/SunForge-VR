@@ -37,6 +37,8 @@ if ($mainGame -or $GatePreview) {
     # keep the voice audition and the inspection map out of the main game.
     $gateAssets = @(
         'Art/BP_Reality_Gate_01','Art/Materials/M_GateDawn','Art/Materials/M_GateStone',
+        'Art/Meshes/SM_GateDragonColumn','Art/Meshes/SM_GateDragonColumn_Far','Art/Materials/M_GateDragonColumn',
+        'Art/Meshes/SM_GateDragon','Art/Meshes/SM_GateDragon_Far',
         'Art/Materials/M_GateEmber','Art/Materials/M_GateResponse','Art/Materials/M_GateCloud',
         'Art/Materials/M_GateSpill','Art/Materials/M_GateFrame','Art/Materials/M_GateDust','Art/Materials/M_GateVeil',
         'Audio/SW_GateApproach','Audio/SW_GateKnock','Audio/SW_GateRumble',

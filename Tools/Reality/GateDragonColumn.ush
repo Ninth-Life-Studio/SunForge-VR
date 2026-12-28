@@ -1,0 +1,53 @@
+// Both column distances share one UV set and the same three texture reads.
+// The material graph decodes the sRGB albedo and transforms the tangent
+// normal into world space using the mirrored static mesh basis.
+float distanceCm = length(ColumnPos.xyz-EyePos.xyz);
+float distant = smoothstep(480.,1050.,distanceCm);
+float3 surfaceN = normalize(ColumnN.xyz);
+float3 N = normalize(lerp(surfaceN,ColumnDetail.xyz,.84-.22*distant));
+N *= dot(surfaceN,ray)>0. ? -1. : 1.;
+float3 bronze = saturate(ColumnColor.rgb);
+float access = saturate(ColumnFinish.r);
+float rough = clamp(ColumnFinish.g+.09*distant,.26,.96);
+float metal = saturate(ColumnFinish.b);
+float luma = dot(bronze,float3(.30,.58,.12));
+float polish = (1.-rough)*(.25+.75*metal);
+float cavity = .12+.88*access;
+float viewCos = saturate(dot(N,-ray));
+float sunCos = dot(N,sfIncident);
+float sunSide = smoothstep(-.21,.29,sunCos);
+float inward = -N.y*clamp(sfPoint.y*.012,-1.,1.);
+float sky = saturate(.46+.54*N.z+.16*inward);
+float grazing = 1.-viewCos;
+float edge = grazing*grazing*sunSide;
+
+// Cool pre-dawn sky, skylight from above and a warm return from the stairs.
+// The shaded face remains readable as the first rim clears the roof.
+float3 night = (float3(.003,.006,.016)+luma*float3(.082,.146,.275))*(1.-.45*sfDeath);
+float3 fill = bronze*float3(.62,.69,.81)*(.47+.87*sky);
+fill += float3(.012,.016,.025)*sky*sky;
+fill += sfRadiance*(.17*bronze+.012)*saturate(.52+.46*inward-.21*N.z);
+float3 col = lerp(night,fill,sfAir)*cavity;
+
+// Broad metal reflections for a moving stereo viewpoint. Keep the highlight
+// wider than a pixel at the rear columns and out of deep, occluded cuts.
+float3 reflected = reflect(ray,N);
+float alignSun = saturate(dot(reflected,sfIncident));
+float glint = exp2((alignSun-1.)*(10.+45.*polish))*sunSide;
+float band = reflected.z-sfIncident.z;
+float horizon = exp2(-5.2*band*band)*saturate(.56+.44*reflected.x+.14*inward);
+float3 tint = lerp(float3(1.,.93,.85),lerp(float3(.63,.53,.36),bronze,.51),metal);
+float3 direct = bronze*(1.48-.32*metal)*sunSide*saturate(sunCos+.08);
+direct += tint*(glint*(.12+.78*polish)+edge*grazing*(.10+.38*metal));
+direct += tint*metal*(horizon*(.13+.29*polish)+sky*sky*.094);
+col += sfRadiance*sfSun*direct*access;
+
+// Match the bridge's early, sunward glint without outlining the whole pillar.
+float firstRay = smoothstep(-.222,-.055,sfClearance)*(1.-smoothstep(.09,.34,sfAltitude));
+float bevel = smoothstep(.04,.74,inward*.82+N.z*.76);
+col += float3(1.,.489,.153)*sfLit*firstRay*access*edge*bevel*(.25+.54*metal);
+float peak = max(col.r,max(col.g,col.b));
+col /= 1.+max(peak-.66,0.)*.88;
+float haze = .021*smoothstep(380.,1490.,distanceCm)+.37*smoothstep(1100.,3670.,distanceCm);
+float3 mist = lerp(float3(.021,.038,.072),float3(.822,.361,.143),sfAir);
+col = lerp(col,mist,haze*(.43+.57*sfLit));

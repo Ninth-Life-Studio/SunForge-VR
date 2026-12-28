@@ -5,6 +5,7 @@
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/TextureCube.h"
 #include "Engine/World.h"
 #include "Components/DirectionalLightComponent.h"
@@ -423,7 +424,30 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
     DoorMist->SetMaterial(0,SpillMat);
     GatePassage::MakeSpill(DoorMist);
     GatePassage::MakeSky(Sky);
-    SunForgeGate::BuildSteps(Stairs);
+    auto Sculpture=[](const TCHAR* Name)
+    {
+        return LoadObject<UStaticMesh>(nullptr,*FString::Printf(
+            TEXT("/Game/SunForgeVR/Scenes/Reality/Art/Meshes/%s.%s"),Name,Name));
+    };
+    // Select a complete set. The older separate dragons require the stone
+    // shader and procedural shafts, whereas the new columns own their UVs.
+    UStaticMesh* NearMesh=Sculpture(TEXT("SM_GateDragonColumn"));
+    UStaticMesh* FarMesh=Sculpture(TEXT("SM_GateDragonColumn_Far"));
+    UMaterialInterface* ColumnSource=Material(TEXT("M_GateDragonColumn"));
+    ColumnMat=NearMesh && FarMesh && ColumnSource
+        ? UMaterialInstanceDynamic::Create(ColumnSource,this) : nullptr;
+    if (!ColumnMat)
+    {
+        GatePassage::Log("column-fallback");
+        NearMesh=Sculpture(TEXT("SM_GateDragon"));
+        FarMesh=Sculpture(TEXT("SM_GateDragon_Far"));
+        if (!NearMesh || !FarMesh) GatePassage::Log("missing-dragon");
+    }
+    else
+    {
+        GatePassage::Log("dragon-columns");
+    }
+    SunForgeGate::BuildSteps(Stairs,NearMesh,FarMesh,ColumnMat.Get());
     return true;
 }
 
@@ -494,6 +518,11 @@ void ASunForgeGatePawn::ShowPassage(float Spread,float Gleam)
     const FLinearColor Params(Spread,Gleam,Clock,1.f);
     SkyMat->SetVectorParameterValue(TEXT("Passage"),Params);
     StepMat->SetVectorParameterValue(TEXT("Passage"),Params);
+    if (ColumnMat)
+    {
+        ColumnMat->SetVectorParameterValue(TEXT("Dawn"),Dawn);
+        ColumnMat->SetVectorParameterValue(TEXT("Passage"),Params);
+    }
     CloudMat->SetVectorParameterValue(TEXT("Passage"),Params);
     const bool bSpilling=OpenTime>1.74f && OpenTime<10.f;
     if (DoorMist->IsVisible()!=bSpilling) DoorMist->SetVisibility(bSpilling);
@@ -532,7 +561,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
         CloudSea->SetVisibility(false);
         GateFrame->SetVisibility(false);
         Sky->SetVisibility(false);
-        Stairs->SetVisibility(false);
+        Stairs->SetVisibility(false,true);
         Sparks->SetVisibility(false);
 #if PLATFORM_ANDROID
         SunForgeXR::Request(SunForgeXR::ERequest::Warmup);
@@ -596,6 +625,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
         for (UMaterialInstanceDynamic* Part : {SkyMat.Get(),StepMat.Get(),CloudMat.Get(),SpillMat.Get(),
                                              FrameMat.Get(),DoorMat.Get(),RingMat.Get()})
             Part->SetVectorParameterValue(TEXT("PortalCentre"),Centre);
+        if (ColumnMat) ColumnMat->SetVectorParameterValue(TEXT("PortalCentre"),Centre);
         // Pre-position behind closed leaves, but don't rasterise the portal
         // during the close-up. Even occluded masked surfaces cost on mobile.
         ShowPassage(0.f,.95f);
@@ -604,7 +634,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
     case EStage::Open:
         Log("open");
         Sky->SetVisibility(true);
-        Stairs->SetVisibility(true);
+        Stairs->SetVisibility(true,true);
         CloudSea->SetVisibility(true);
         Sound(Swing,.74f,NearGate+FVector(0.,0.,143.));
         break;
@@ -857,6 +887,16 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
                         Detail(468,FVector(0.,0.,0.),FRotator(-4.,-18.,0.),32.f);
                         Detail(478,FVector(0.,0.,0.),FRotator(.6,0.,0.),64.f);
                         Detail(488,FVector(6.,0.,0.),FRotator(0.,0.,0.),98.f);
+                        // Right near column: inspect the coil, then the profile and face.
+                        const FVector Head(431.,191.,163.);
+                        const FVector FullEye(193.,61.,52.);
+                        const FVector SideEye(232.,98.,144.);
+                        const FVector FaceEye(362.,6.,152.);
+                        Detail(498,FullEye,(FVector(455.,236.,57.)-FullEye).Rotation(),81.f);
+                        Detail(508,SideEye,(Head-SideEye).Rotation(),54.f);
+                        Detail(518,FaceEye,(Head-FaceEye).Rotation(),50.f);
+                        const FVector WholeEye(209.,12.,69.5);
+                        Detail(528,WholeEye,(FVector(455.,236.,69.5)-WholeEye).Rotation(),101.f);
                     }
                 }
             }

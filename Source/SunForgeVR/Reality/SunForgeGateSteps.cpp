@@ -1,5 +1,7 @@
 #include "SunForgeGateSteps.h"
+#include "Components/StaticMeshComponent.h"
 #include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
 #include "ProceduralMeshComponent.h"
 
 namespace SunForgeGate
@@ -258,9 +260,8 @@ struct FTemplePath
 #include "GateTerrace.inl"
 #include "GateFrame.inl"
 
-// A beaten-bronze dragon wraps each stone shaft. Model in a local cylindrical
-// frame: angle zero faces the player, positive angles turn in towards the stairs.
-// Generate only once at map load and batch both pairs with the path.
+// The supports and fallback shafts share the path batch. Both types use the
+// same frame: angle zero faces the player, positive angles turn inward.
 struct FHuabiao
 {
     FTemplePath& Mesh;
@@ -278,6 +279,34 @@ struct FHuabiao
     FVector Rad(double A) const { return Front*FMath::Cos(A)+Inward*FMath::Sin(A); }
     FVector Side(double A) const { return Inward*FMath::Cos(A)-Front*FMath::Sin(A); }
     static double Sat(double X) { return FMath::Clamp(X,0.,1.); }
+
+    FTransform DragonPose() const
+    {
+        // The sculpt's +X runs inward and +Y faces the player. Mirror local Y
+        // on the right so the claws and face turn toward the centre on both sides.
+        return FTransform(Inward.Rotation(),Base,FVector(1.,Base.Y>0. ? -1. : 1.,1.));
+    }
+
+    static double CoilAngle(double T)
+    {
+        return .68+Cycle*(T-1.)*1.95+.15*FMath::Sin(T*12.);
+    }
+
+    static double CoilAtHeight(double Height)
+    {
+        // Invert the sculpt's monotone centreline once per course. A linear
+        // pitch puts the shadow on bare stone below the raised neck.
+        double Low=0.,High=1.;
+        for (int32 I=0; I<11; ++I)
+        {
+            const double T=.5*(Low+High);
+            const double Lift=Sat((T-.89)/.11);
+            const double Zcm=76.+141.*T+3.*FMath::Sin(2.5*Cycle*T)+7.*Lift*Lift;
+            if (Zcm<Height) Low=T;
+            else High=T;
+        }
+        return .5*(Low+High);
+    }
 
     void Cut(FVector P,FVector N,double U,double V,double Finish,double AO)
     {
@@ -332,16 +361,29 @@ struct FHuabiao
             const auto& C=Form[Row];
             const auto& Prev=Form[FMath::Max(0,Row-1)];
             const auto& Next=Form[FMath::Min(Num-1,Row+1)];
+            const double T=CoilAtHeight(C.H);
+            const double Coil=CoilAngle(T);
             for (int32 I=0; I<=Count; ++I)
             {
                 const double A=Cycle*I/Count;
                 const FVector Dir=Rad(A);
                 const FVector N=(Dir*(Next.H-Prev.H)-Z*(Next.R-Prev.R)).GetSafeNormal();
                 double Occlusion=C.A;
-                if (C.H>=68 && C.H<=250)
+                if (C.H>=68. && C.H<=224.)
                 {
-                    const double Distance=FMath::Abs(FMath::Sin((A-CoilAngle((C.H-72.)/151.))*.5));
-                    Occlusion*=.51+.49*Sat(Distance*2.65);
+                    const double Distance=FMath::Abs(FMath::Sin((A-Coil)*.5));
+                    Occlusion*=1.-.68*Sat(T*6.)*Sat((1.-T)*9.)*(1.-Sat(Distance*2.2));
+                    // The two hands and two feet rest below the centreline.
+                    auto Contact=[&](double Root,double Height,double Reach)
+                    {
+                        const double D=FMath::Sin((A-CoilAngle(Root)-Reach)*.5)*4.3;
+                        const double H=(C.H-Height)/16.;
+                        Occlusion*=1.-.58*Sat(1.-D*D-H*H);
+                    };
+                    Contact(.903,189.,.84);
+                    Contact(.647,149.,.84);
+                    Contact(.407,109.,.57);
+                    Contact(.167,81.,.57);
                 }
                 Cut(Base+Dir*C.R+Z*C.H,N,A*29.,C.H,C.M,Occlusion);
             }
@@ -351,65 +393,28 @@ struct FHuabiao
 
     void Shaft()
     {
+        // Sample the contact shadow along the helix even on straight courses.
+        // Long spans here would stretch a dark patch across the whole shaft.
         const FCourse Form[]={
             {52,31,Verdigris,.31},{54,31,Verdigris,.43},{55,32,.61,.81},
             {57,32,Gold,.94},{58,31,Verdigris,.46},{63,30,Verdigris,.79},
             {64,31,.73,.89},{65,31,Gold,1},{67,30,.76,.58},
-            {68,28,Rock,.26},{73,27.8,Rock,.62},{84,27.6,Rock,1},
+            {68,28,Rock,.26},{73,27.8,Rock,.62},{78,27.71,Rock,.79},
+            {84,27.6,Rock,1},{91,27.55,Rock,1},
             {99.2,27.5,Rock,1},{99.7,27.3,.76,.88},{100.3,26.41,Verdigris,.27},
             {101.4,26.41,Verdigris,.31},{102.1,27.4,Rock,.68},{104.3,27.4,Rock,.97},
-            {118,27.2,Rock,1},{168,26.3,Rock,1},
+            {111,27.3,Rock,1},{118,27.2,Rock,1},{124,27.09,Rock,1},
+            {130,26.98,Rock,1},{136,26.88,Rock,1},{142,26.77,Rock,1},
+            {148,26.66,Rock,1},{154,26.55,Rock,1},{161,26.43,Rock,1},
+            {168,26.3,Rock,1},{174,26.12,Rock,.98},{181,25.9,Rock,.96},{187,25.72,Rock,.94},
             {194,25.5,Rock,.92},{194.6,25.3,.76,.88},{195.1,24.48,Verdigris,.26},
             {196.3,24.48,Verdigris,.3},{197,25.4,Rock,.59},{199.4,25.3,Rock,.91},
-            {218,24.7,Rock,.89},
+            {205,25.12,Rock,.9},{211,24.93,Rock,.9},{217,24.73,Rock,.89},{222,24.6,Rock,.87},
             {242,24.1,Rock,.78},{250,23.7,Rock,.28},
             {251,25,.62,.51},{253,26,.76,.91},{254,26,Gold,1},
             {255,25,Verdigris,.71},{259,25,Verdigris,.3}
         };
         Turn(Form);
-    }
-
-    struct FKnot { FVector P; double R; };
-    template <typename FPath>
-    void Sweep(int32 Intervals,int32 Sides,FPath Path,FVector Pole,double Flatten,
-               double Finish,double Tarnish,double Detail)
-    {
-        double Travel=0.;
-        for (int32 J=0; J<=Intervals; ++J)
-        {
-            const double T=double(J)/Intervals;
-            const FKnot Prev=Path(Sat(T-.001)), Next=Path(Sat(T+.001)), K=Path(T);
-            const FVector Diff=Next.P-Prev.P;
-            const FVector Axis=Diff.GetSafeNormal();
-            const FVector E=(Pole-Axis*(Pole|Axis)).GetSafeNormal();
-            const FVector B=FVector::CrossProduct(Axis,E);
-            if (J) Travel+=FVector::Dist(K.P,Path(double(J-1)/Intervals).P);
-            for (int32 I=0; I<=Sides; ++I)
-            {
-                const double Angle=Cycle*I/Sides;
-                const double X=FMath::Cos(Angle), Y=FMath::Sin(Angle);
-                const FVector R=E*(X*Flatten)+B*Y;
-                const double Taper=(Next.R-Prev.R)/FMath::Max(.00001,Diff.Size());
-                const FVector N=(E*(X/Flatten)+B*Y-Axis*Taper).GetSafeNormal();
-                const double Gleam=Sat(X*3.6-2.6)*Detail;
-                const double Contact=.46+.54*Sat(.56+.6*X);
-                Cut(K.P+R*FMath::Max(.04,K.R),N,Angle*5.,Travel,FMath::Lerp(Finish,Gold,Gleam),Tarnish*Contact);
-            }
-            if (J) Stitch(Sides+1);
-        }
-    }
-
-    // Tapered cubic brushstroke with an actual elliptic cross-section.
-    void Curl(FVector A,FVector B,FVector C,FVector D,double Width,double Tip,
-              double Metal,FVector Pole,double Flat=1.,int32 Quality=9,double Detail=.0)
-    {
-        auto Curve=[&](double T)
-        {
-            const double S=1.-T;
-            return FKnot{A*(S*S*S)+B*(3.*T*S*S)+C*(3.*S*T*T)+D*(T*T*T),
-                         Width*S+Tip*T+.19*Width*FMath::Sin(T*UE_DOUBLE_PI)};
-        };
-        Sweep(Far ? FMath::Max(3,Quality*2/3) : Quality,Far ? 5 : 8,Curve,Pole,Flat,Metal,1.,Detail);
     }
 
     void Gem(FVector Centre,FVector X,FVector Y,FVector W,double Metal,int32 Sides)
@@ -461,7 +466,12 @@ struct FHuabiao
                         const double Slope=4.*Ring->Lift*T*T*T/(Half*Ring->R);
                         const FVector N=(D*(H-Half*T*R*Slope)+B*(R*Slope)-Z*R).GetSafeNormal();
                         const FVector P=Base+(D+B*(T*Half))*Ring->R+Z*(Ring->H+Ring->Lift*Bend);
-                        Cut(P,N,(I*2.+T)*19.,Ring->H,Hi.M,Ring->A);
+                        // A flat cap has no height span. Project the stone
+                        // in plan so its grain runs across all eight sectors.
+                        if (Hi.M==FTemplePath::Slate && FMath::Abs(H)<.001)
+                            Cut(P,N,P.X,P.Y,Hi.M,Ring->A);
+                        else
+                            Cut(P,N,(I*2.+T)*19.,Ring->H,Hi.M,Ring->A);
                     }
                     if (K>0) Stitch(2);
                 }
@@ -469,14 +479,29 @@ struct FHuabiao
         }
     }
 
-    void Plinth()
+    void Plinth(bool bWholeColumn)
     {
         // Recessed cloud relief between wide dressed stone ledges. A dark
         // channel under the top fillet separates the socket from the block.
         constexpr double Stone=FTemplePath::Slate;
-        constexpr FEdge Foot[]={
+        constexpr FEdge Support[]={
             {-545,57,Stone,.2,0},{-180,49,Stone,.48,0},{-28,49,Stone,.77,0},
-            {-14,49,Stone,.42,0},{-9,54,Stone,.37,0},{-7,55,Stone,.77,0},
+            {-14,49,Stone,.42,0},{-9,54,Stone,.37,0},{-7,55,Stone,.77,0}
+        };
+        Octagon(Support);
+        if (bWholeColumn)
+        {
+            // The imported foot starts at zero. Slightly inset it into a
+            // capped pad to close uneven soles without coplanar surfaces.
+            constexpr FEdge Pad[]={
+                {-7,55,Stone,.77,0},{-2,55,Stone,.88,0},
+                {.7,52,Stone,.96,0},{.7,1,Stone,.43,0}
+            };
+            Octagon(Pad);
+            return;
+        }
+        constexpr FEdge Foot[]={
+            {-7,55,Stone,.77,0},
             {2,55,Stone,.84,0},{4,53,Stone,1,0},{5,51,Stone,.9,0},
             {5,48,Verdigris,.55,0},{7,48,.7,.8,0},{8,45,Gold,.86,0},
             {9,42,Verdigris,.32,0},{12,42,Rock,.8,0},{28,42,Rock,.79,0},
@@ -557,148 +582,12 @@ struct FHuabiao
         Gem(Base+Z*344.,Inward*19.,Front*19.,Z*19.,Gold,28);
     }
 
-    static double CoilAngle(double T)
+    void Build(bool bWholeColumn)
     {
-        return .78+Cycle*(T-1.)*1.56+.18*FMath::Sin(T*12.);
-    }
-
-    FKnot Coil(double T) const
-    {
-        const double Radius=28.-4.1*T+4.6*FMath::Sin(T*1.7)+1.6*FMath::Sin(T*18.);
-        const double Height=72.+151.*T+4.5*FMath::Sin(12.*T);
-        return {Base+Rad(CoilAngle(T))*Radius+Z*Height,.42+8.55*FMath::Sin(T*2.04)};
-    }
-
-    void Serpent()
-    {
-        // The swept axis always has a vertical component. Adjacent rings use
-        // the radial vector so the belly sits flush against the stone.
-        const int32 Segments=Far ? 80 : 128;
-        const int32 Sides=Far ? 8 : 12;
-        for (int32 J=0; J<=Segments; ++J)
-        {
-            const double T=double(J)/Segments;
-            const FKnot Body=Coil(T);
-            const FVector D=Rad(CoilAngle(T));
-            const FVector Axis=(Coil(T+.001).P-Coil(T-.001).P).GetSafeNormal();
-            const FVector Out=(D-Axis*(Axis|D)).GetSafeNormal();
-            const FVector B=FVector::CrossProduct(Axis,Out);
-            for (int32 I=0; I<=Sides; ++I)
-            {
-                const double A=Cycle*I/Sides;
-                const double Roll=FMath::Sin(A);
-                const double Pattern=FMath::Cos(T*Cycle*32.-1.42*Roll);
-                const FVector N=(Out*FMath::Cos(A)+B*Roll).GetSafeNormal();
-                const double Light=.48+.46*Sat(N|D)+.06*Pattern;
-                const double Rib=Body.R*(1.+.069*Pattern);
-                const double Plate=FMath::Abs(Roll)>.91 ? .86 : (.515+.11*Sat(Pattern));
-                Cut(Body.P+N*Rib,N,A*8.,T*316.,Plate,Light);
-            }
-            if (J) Stitch(Sides+1);
-        }
-        for (int32 I=0; I<31; ++I)
-        {
-            const double T=.176+.0258*I;
-            const FKnot K=Coil(T);
-            const FVector D=Rad(CoilAngle(T));
-            const FVector Axis=(Coil(T+.001).P-Coil(T-.001).P).GetSafeNormal();
-            const FVector P=K.P+D*(K.R*.70);
-            const double L=3.+7.*T;
-            Curl(P,P+D*L*.6,P+D*L-Axis*L*.39,P+D*L*.8-Axis*L*.88,
-                 K.R*.39,.075,.83,D,.85,5,.87);
-        }
-        if (!Far)
-        {
-            // Scalloped flanks. Omit the hidden backs of the individual scales.
-            for (int32 I=0; I<26; ++I)
-            {
-                const double T=.194+I*.0293;
-                const FVector D=Rad(CoilAngle(T));
-                if ((D|Front)<-.38) continue;
-                const FKnot K=Coil(T);
-                const FVector Axis=(Coil(T+.001).P-Coil(T-.001).P).GetSafeNormal();
-                const FVector B=FVector::CrossProduct(Axis,D).GetSafeNormal();
-                for (double S : {-1.,1.})
-                {
-                    const FVector P=K.P+D*(K.R*.87)+B*(S*K.R*.45);
-                    Curl(P+Axis*3.-B*(S*2.),P+Axis*1.+D*1.4,P-Axis*3.+D*1.1,
-                         P-Axis*4.+B*S,2.2,.28,.66,D,.54,4,.95);
-                }
-            }
-        }
-    }
-
-    void Mask()
-    {
-        // The muzzle and paired antlers have their own frame, looking inward
-        // and down the processional stair, mirrored on opposite pillars.
-        const FVector Skull=Coil(1.).P+Z*1.6+Front*4.4;
-        const FVector X=Side(.61), Y=Rad(.61);
-        const auto P=[&](double A,double B,double H){return Skull+X*A+Y*B+Z*H;};
-        const auto Bulge=[&](FVector At,double A,double B,double H,double Metal,int32 Q)
-        {
-            Gem(At,X*A,Y*B,Z*H,Metal,Q);
-        };
-        Bulge(Skull,13.1,10.3,11.8,.56,16);
-        Bulge(P(0,9.,-2.),8.4,9.3,6.1,.68,12);
-        Bulge(P(0,15.7,-4.),8.4,4.8,4.8,.61,12);
-        Bulge(P(0,9.,-9.6),7.5,9.4,2.3,.55,10);
-        Curl(P(0,9,-3),P(0,9,4),P(0,10,12),P(0,3,15),2.4,.19,Gold,Y,.55,7);
-        Curl(P(0,15,-10),P(1,21,-19),P(-6,15,-25),P(-3,10,-30),3.,.06,.69,Y,.66,9,.95);
-        for (double S : {-1.,1.})
-        {
-            // Forked horns, cast brow, recessed eyes, nostrils and cheek armour.
-            Curl(P(7*S,-2,6),P(10*S,-3,21),P(22*S,-10,19),P(19*S,-16,36),3.5,.1,.82,Y,.86,11,.87);
-            Curl(P(12*S,-7,17),P(11*S,-8,22),P(12*S,-9,26),P(8*S,-11,29),1.85,.1,.87,Y,.91,7);
-            Bulge(P(8.35*S,7.6,2.1),4.,2.,3.1,.51,9);
-            Bulge(P(8.4*S,9.4,2.35),2.8,1.32,1.8,Gold,9);
-            if (!Far) Bulge(P(8.4*S,10.7,2.35),.68,.55,1.41,.51,6);
-            Curl(P(3*S,11,2.6),P(8*S,12,8.6),P(12*S,10,3.8),P(18*S,-2,12),
-                 2.2,.08,.72,Y,.87,9,1.);
-            Bulge(P(4.4*S,19.3,-2.9),1.81,1.12,1.18,.51,8);
-            Curl(P(5.2*S,18,-6),P(7*S,19,-7),P(10*S,12,-9),P(14*S,2,-3),
-                 1.36,.24,Gold,Y,.95,7);
-            Curl(P(5.4*S,17,-7),P(5*S,18,-9),P(5*S,17,-13),P(4*S,15,-13.5),
-                 1.,.075,Gold,Y,.93,5);
-            Curl(P(8*S,14,-3),P(15*S,17,-5),P(30*S,27,13),P(31*S,22,-5),
-                 1.13,.06,Gold,Y,.92,13);
-            Curl(P(10*S,3,1),P(20*S,-1,1),P(18*S,-5,9),P(25*S,-9,8),
-                 5.,.11,.66,Y,.68,9,.96);
-            Curl(P(11*S,5,-4),P(19*S,5,-6),P(18*S,-6,0),P(25*S,-7,-2),
-                 4.9,.11,.64,Y,.71,9,.92);
-            if (!Far)
-                Curl(P(8*S,4,-8),P(14*S,7,-14),P(21*S,-2,-9),P(26*S,-4,-13),
-                     4.,.08,.61,Y,.64,8,.91);
-        }
-    }
-
-    void Talons(double T,double Direction)
-    {
-        const double A=CoilAngle(T);
-        const FVector D=Rad(A), B=Side(A)*Direction;
-        const FVector Shoulder=Coil(T).P;
-        const FVector Elbow=Shoulder+D*13.-Z*11.+B*2.;
-        const FVector Hand=Shoulder+D*1.2-Z*21.+B*16.;
-        Curl(Shoulder,Shoulder+D*6.-B*6.,Elbow+Z*3.,Elbow,5.,3.7,.61,Z,.97,8,.69);
-        Curl(Elbow,Elbow-Z*5.+B*5.,Hand+Z*7.,Hand,3.8,3.4,.59,D,.92,7,.82);
-        Gem(Hand,B*5.,D*3.7,Z*4.,.61,8);
-        for (double S : {-1.,0.,1.})
-        {
-            const FVector Root=Hand+B*(S*2.9);
-            Curl(Root,Root+Z*2.+D*6.,Root+B*S*3.-Z*8.+D*4.,Root+B*S*3.5-Z*8.-D*4.,
-                 1.8,.09,.95,B,1.,7,.98);
-        }
-    }
-
-    void Build()
-    {
-        Plinth();
+        Plinth(bWholeColumn);
+        if (bWholeColumn) return;
         Shaft();
         Crown();
-        Serpent();
-        Mask();
-        Talons(.852,1.);
-        if (!Far) Talons(.35,-1.);
     }
 };
 }
@@ -713,7 +602,8 @@ void BuildFrame(UProceduralMeshComponent* Mesh)
         Frame.UV,Frame.Surface,{},{},Frame.Colours,{},false,false);
 }
 
-void BuildSteps(UProceduralMeshComponent* Mesh)
+void BuildSteps(UProceduralMeshComponent* Mesh,UStaticMesh* NearMesh,UStaticMesh* FarMesh,
+                UMaterialInterface* ColumnMaterial)
 {
     if (!Mesh) return;
     FTemplePath Path;
@@ -729,10 +619,29 @@ void BuildSteps(UProceduralMeshComponent* Mesh)
         Path.Step(Row);
     BuildLanding(Path);
     BuildTerrace(Path);
+    auto BuildColumn=[&](FVector Base,bool bFar)
+    {
+        FHuabiao Column(Path,Base,bFar);
+        Column.Build(ColumnMaterial!=nullptr);
+        UStaticMesh* Sculpture=bFar ? FarMesh : NearMesh;
+        if (!Sculpture) return;
+        auto* Dragon=NewObject<UStaticMeshComponent>(Mesh->GetOwner());
+        Dragon->SetMobility(Mesh->GetMobility());
+        Dragon->SetupAttachment(Mesh);
+        Dragon->SetRelativeTransform(Column.DragonPose());
+        Dragon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Dragon->SetGenerateOverlapEvents(false);
+        Dragon->SetCanEverAffectNavigation(false);
+        Dragon->SetCastShadow(false);
+        Dragon->SetVisibility(Mesh->IsVisible());
+        Dragon->SetStaticMesh(Sculpture);
+        Dragon->SetMaterial(0,ColumnMaterial ? ColumnMaterial : Mesh->GetMaterial(0));
+        Dragon->RegisterComponent();
+    };
     for (const double S : {-1.,1.})
     {
-        FHuabiao(Path,FVector(378,224*S,25),false).Build();
-        FHuabiao(Path,FVector(818,295*S,60),true).Build();
+        BuildColumn(FVector(378,224*S,25),false);
+        BuildColumn(FVector(818,295*S,60),true);
     }
 
     Path.SunBlock.SetNumZeroed(Path.Positions.Num());
