@@ -125,8 +125,8 @@ try {
     }
     $report = Join-Path $projectDir 'Saved\Logs\PicoShipping.log'
     New-Item -Path (Split-Path -Parent $report) -ItemType Directory -Force | Out-Null
-    & "$batch\RunUAT.bat" BuildCookRun "-project=$project" -nop4 -platform=Android -cookflavor=ASTC -clientconfig=Shipping -compressed `
-        -build -cook "-map=$maps" @cookOptions `
+    & "$batch\RunUAT.bat" -WaitForUATMutex BuildCookRun "-project=$project" -nop4 -platform=Android -cookflavor=ASTC -clientconfig=Shipping -compressed `
+        -build -UbtArgs=-WaitMutex -cook "-map=$maps" @cookOptions `
         -stage -pak -iostore -package -archive "-archivedirectory=$ArchiveDirectory" `
         -nocompileeditor -unattended -utf8output -nodebuginfo -nocrashreporter 2>&1 | Tee-Object -FilePath $report
     if ($LASTEXITCODE -ne 0) { throw "Android build failed. See $report" }
