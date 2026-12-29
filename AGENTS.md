@@ -8,6 +8,7 @@
 - 在所属场景内按用途建目录。模型放入 `Art/Meshes/`，交互蓝图放入 `Interaction/`，界面、音效、特效和演出分别放入 `UI/`、`Audio/`、`VFX/`、`Sequences/`。
 - 跨场景共用的部分只在 `Shared/` 维护一份。场景之间避免直接引用对方的专属资源。由当前场景提供主题素材，避免共用控件硬引用各场景资源。
 - 现实世界的地点题字和音乐分别放在 `Scenes/Reality/UI/` 和 `Scenes/Reality/Audio/`。透视由头显合成，评审用客厅底图只留在 Docs 下。
+- 青铜门与门后日出场景统一在 `Scenes/Reality/Maps/L_GatePreview` 里编辑。编辑器默认打开该关卡，正式开场 `Maps/L_Opening` 将它作为子关卡加载。直接使用美术保存的 Actor、挂接关系、材质和灯光，保留 Actor 标签。调整布局时不要在 C++ 里另写坐标或重跑迁移脚本。参见[场景编辑说明](Docs/Opening/GatePreview.md#编辑门后场景)。
 - 金纹蓝图和材质保留在 `Shared/VFX/GoldFlow/`，旧版日印和云雷纹蒙版保留在 `Scenes/Reality/VFX/`。目前两套效果都只用于预览。正式开场不扫描房间，「现实世界」题字固定在出生点沿世界 +X 方向 2.5 米处。
 - 玩法代码放在 `Source/SunForgeVR/`，按功能组织。Android 透视扩展位于 `Source/SunForgeXR/`，在 PostConfigInit 注册。美术源文件与 UE 导入资源分开管理。
 - 运行时 MP4 放在 UE 自动打包的 `Content/Movies/SunForgeVR/`。片头关卡用 `Maps/L_Opening`，播放材质用 `Shared/UI/Opening/`。开发测试仍可直接进入 `Maps/L_Startup`。

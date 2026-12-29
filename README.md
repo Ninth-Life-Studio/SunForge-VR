@@ -12,11 +12,21 @@
 2. 首次克隆后，右键 `SunForgeVR.uproject`，选择生成 Visual Studio 项目文件。
 3. 打开 `SunForgeVR.sln`，选择 `Development Editor` 和 `Win64`，生成 `SunForgeVR`，再打开 `SunForgeVR.uproject`。
 
+## 美术如何调整门后场景
+
+编辑器默认打开 **`L_GatePreview`**。如果 UE 恢复了上次的关卡，在内容浏览器中打开 `Content/SunForgeVR/Scenes/Reality/Maps/L_GatePreview`。不用点运行，就能看到敞开的青铜门、石阶、四根盘龙柱、云海和日出时的天宫。
+
+1. 在世界大纲的「03 盘龙柱」里选中要移动的柱子，例如 `Column_Near_L`。移动柱子时，下挂的柱脚会一起移动。
+2. 在编辑状态下调整位置，按 **Ctrl+S** 保存关卡。正式开场 `L_Opening` 与独立预览共用这份布局。保存后重新运行即可检查，头显上已安装的版本需重新打包更新。
+3. 要看开门过程，在当前关卡点击运行，等门靠近停稳后按 **空格**。退出运行后再做修改。提交时带上 `L_GatePreview.umap` 及改过的相关资源。
+
+门轴、门框和门洞遮罩需要对齐，远殿绘制在天空曲面上。调整前请看[场景分组和编辑注意事项](Docs/Opening/GatePreview.md#编辑门后场景)。
+
 ## 当前工程
 
 - **SunForge VR v0.1.18** 从 `L_Opening` 播放 [22.4 秒片头](Content/Movies/SunForgeVR/Opening.mp4)。片名消散时（第 7.80 秒）响起《门外》。片名结束后留出 1.5 秒黑场，再依次显示程序开发唐世一、美术设计田原野和项目总监孔祥龙。每张署名含进退场共 4 秒，卡片间留 0.3 秒黑场。署名结束后用 2.6 秒渐亮到实际房间。日轮与「现实世界」依次出现，随后笔画化为火星。
 - 题字消散后保留透视，三声叩门过后，青铜门缓缓显形并靠近。玩家提环、松手，金光沿浮雕传开，门扇转动，灰尘落下。日光沿殿脊向飞檐展开，日轮越过屋脊时，正视可见柔和透光，稍微偏头可见轻微的棱镜折射。日光随太阳升高照到盘龙柱、石栏、石阶和铜门，踏面阴影逐渐缩短。日轮短暂停留后熄灭。本版没有引路人语音，不扫描房间，旧版日印、云雷纹和金流仍只供预览。
-- 编辑器默认打开 `L_Startup`，方便直接测试手势。正式开场在同一关卡内完成，片头或透视失败时才回退至手势测试。开发版也可通过 `-SkipOpening` 跳过片头。
+- 正式游戏从 `L_Opening` 启动，预加载 `L_GatePreview` 作为子关卡。片头或透视失败时回退到手势测试关卡 `L_Startup`。开发版也可通过 `-SkipOpening` 跳过片头。
 - 在手势测试关卡，`ASunForgeGameMode` 默认生成 `ASunForgePawn`。相机跟随头显，使用 Local 追踪原点。关卡中的 PlayerStart 表示初始视点，当前高度为 160 厘米。
 - 已启用 OpenXR 和 OpenXRHandTracking。Android 目标使用 ARM64、Vulkan 和移动多视图。
 
@@ -69,7 +79,7 @@
 
 脚本先编译 Win64 编辑器模块，再打包片头、MR 题字、青铜门演出和手势测试关卡，最后验证 APK 签名。默认输出到仓库同级的 `Builds/SunForgeVR/Reality-v18/Android_ASTC/`，可用 `-ArchiveDirectory` 指定其他目录。脚本使用本地测试签名，不会安装到设备。上架时需另配发行签名。
 
-加 `-GatePreview` 可另打 **SunForge Gate v0.1.7**，直接进入青铜门预览。该包保留引路人试音和双手捏合重播，正式包不含试音或独立预览关卡。
+加 `-GatePreview` 可另打 **SunForge Gate v0.1.7**，直接进入青铜门预览。两个包都包含 `L_GatePreview`。仅独立预览包保留引路人试音和双手捏合重播。
 
 - 保留 SDK 下 `ndk/27.2.12479018/` 的版本目录名。UE 5.9 会把目录名传给 Gradle，路径错误时原生库可能带入调试符号。异常时查看 `Saved/Logs/PicoShipping.log`。
 - 当前只用手势，`DefaultGame.ini` 排除了 `/OpenXR/Devices` 下的通用手柄模型。后续若需显示这些模型，移除对应的 `DirectoriesToNeverCook` 条目并重新打包。
