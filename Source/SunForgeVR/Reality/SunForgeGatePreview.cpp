@@ -1,15 +1,10 @@
 #include "SunForgeGatePreview.h"
-#include "SunForgeGateSteps.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "EngineUtils.h"
-#include "Engine/StaticMesh.h"
-#include "Engine/TextureCube.h"
 #include "Engine/World.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/SkyLightComponent.h"
+#include "Engine/LevelStreamingDynamic.h"
 #include "Features/IModularFeatures.h"
 #include "GameFramework/PlayerController.h"
 #include "HeadMountedDisplayFunctionLibrary.h"
@@ -112,6 +107,8 @@ namespace GatePassage
         Sky.SetVectorParameterValue(TEXT("ArcLean"),Lean);
     }
 
+#if WITH_EDITOR
+    // Source geometry for the one-time editor bake. Game meshes live in the level.
     void MakeSky(UProceduralMeshComponent* Mesh)
     {
         // The apron terminates at 34.5 m. Place the hall immediately behind
@@ -181,6 +178,8 @@ namespace GatePassage
         Bank->CreateMeshSection_LinearColor(0,V,T,{},UV,{},{},false,false);
         Bank->SetTranslucentSortPriority(1);
     }
+
+#endif
 
     void MakeSpill(UProceduralMeshComponent* Mist)
     {
@@ -255,16 +254,12 @@ ASunForgeGatePawn::ASunForgeGatePawn()
     Camera->bLockToHmd = true;
     Camera->bUsePawnControlRotation = false;
     Camera->FieldOfView = 98.f;
-    Sky=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Heaven"));
-    Stairs=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("PilgrimPath"));
     Sparks=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Embers"));
-    CloudSea=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("CloudSea"));
-    GateFrame=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("BronzeFrame"));
     DoorMist=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SillMist"));
     Dust=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("LintelDust"));
     Veil=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("ArrivalFold"));
     Dust->SetTranslucentSortPriority(4);
-    for (auto* Mesh : {Dust.Get(),Veil.Get(),Sky.Get(),Stairs.Get(),Sparks.Get(),CloudSea.Get(),GateFrame.Get(),DoorMist.Get()})
+    for (auto* Mesh : {Dust.Get(),Veil.Get(),Sparks.Get(),DoorMist.Get()})
     {
         Mesh->SetupAttachment(GetRootComponent());
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -289,40 +284,6 @@ void ASunForgeGatePreviewPawn::BeginPlay()
     if (PrepareGate(true)) StartGate();
 }
 
-void ASunForgeGatePawn::SpawnOpeningGate()
-{
-    // Match the inspection map without loading a second map or replacing the XR pawn.
-    UClass* GateClass=LoadClass<AActor>(nullptr,TEXT("/Game/SunForgeVR/Scenes/Reality/Art/BP_Reality_Gate_01.BP_Reality_Gate_01_C"));
-    UTextureCube* Fill=LoadObject<UTextureCube>(nullptr,TEXT("/Engine/MapTemplates/Sky/DaylightAmbientCubemap.DaylightAmbientCubemap"));
-    if (!GateClass || !Fill) return;
-    FActorSpawnParameters Params;
-    Params.Owner=this;
-    Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    Gate=GetWorld()->SpawnActor<AActor>(GateClass,GetActorLocation()+FVector(300.,0.,-196.),FRotator(0.,90.,0.),Params);
-    if (!Gate) return;
-    Gate->SetActorHiddenInGame(true);
-    Gate->Tags.AddUnique(TEXT("SunForgeGate"));
-
-    auto* Key=NewObject<UDirectionalLightComponent>(this);
-    Key->SetMobility(EComponentMobility::Movable);
-    Key->SetWorldRotation(FRotator(-28.,22.,0.));
-    Key->SetCastShadows(false);
-    Key->SetLightColor(FLinearColor(1.f,.82f,.60f));
-    Key->SetIntensity(4.2f);
-    Key->RegisterComponent();
-
-    auto* SkyFill=NewObject<USkyLightComponent>(this);
-    SkyFill->SetMobility(EComponentMobility::Movable);
-    SkyFill->SourceType=SLS_SpecifiedCubemap;
-    SkyFill->CubemapResolution=64;
-    SkyFill->bLowerHemisphereIsBlack=false;
-    SkyFill->SetRealTimeCapture(false);
-    SkyFill->SetCubemap(Fill);
-    SkyFill->SetIntensity(.72f);
-    SkyFill->SetCastShadows(false);
-    SkyFill->RegisterComponent();
-}
-
 bool ASunForgeGatePawn::PrepareGate(bool bPreview)
 {
     bStandalone=bPreview;
@@ -343,26 +304,15 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
 #endif
     bAuto = !bHeadset && FParse::Param(FCommandLine::Get(),TEXT("GateAuto"));
 #endif
-    if (bStandalone)
+    if (!BindGateScene())
     {
-        for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-            if (It->ActorHasTag(TEXT("SunForgeGate"))) { Gate=*It; break; }
-    }
-    else SpawnOpeningGate();
-    if (!Gate) {GatePassage::Log("no-gate"); return false;}
-    Gate->SetActorHiddenInGame(true);
-    TInlineComponentArray<UStaticMeshComponent*> Parts(Gate.Get());
-    for (UStaticMeshComponent* Part : Parts)
-    {
-        if (Part->GetFName()==TEXT("GateRing")) Ring=Part;
-        if (Part->GetFName()==TEXT("GateLeft")) Left=Part;
-        if (Part->GetFName()==TEXT("GateRight")) Right=Part;
-    }
-    if (!Ring || !Left || !Right || Ring->GetAttachParent()!=Left.Get())
-    {
-        GatePassage::Log("invalid-assembly");
+        UE_LOG(LogTemp,Error,TEXT("Cannot bind the authored gate scene. Check L_GatePreview and its actor tags."));
         return false;
     }
+    // Animation is relative to the authored, fully open leaves.
+    LeftRest=Left->GetRelativeTransform()*GatePassage::Hinge(-1.f,86.f).Inverse();
+    RightRest=Right->GetRelativeTransform()*GatePassage::Hinge(1.f,86.f).Inverse();
+    RingRest=Ring->GetRelativeRotation().Quaternion();
     // Build-Pico lists the dynamically loaded assets for each entry point.
     auto Material = [](const TCHAR* Name)
     {
@@ -389,65 +339,19 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
     Style.bAttenuate=true;
     Style.AttenuationShapeExtents=FVector(245.,0.,0.);
     Style.FalloffDistance=1400.f;
-    UMaterialInterface* Response = Material(TEXT("M_GateResponse"));
-    UMaterialInterface* SkySource = Material(TEXT("M_GateDawn"));
-    UMaterialInterface* StepsSource = Material(TEXT("M_GateStone"));
-    UMaterialInterface* FrameSource = Material(TEXT("M_GateFrame"));
     UMaterialInterface* Light = Material(TEXT("M_GateEmber"));
-    UMaterialInterface* CloudSource = Material(TEXT("M_GateCloud"));
     UMaterialInterface* SpillSource = Material(TEXT("M_GateSpill"));
     UMaterialInterface* DustSource = Material(TEXT("M_GateDust"));
     UMaterialInterface* VeilSource = Material(TEXT("M_GateVeil"));
-    if (!DustSource || !VeilSource || !CloudSource || !SpillSource || !Response || !SkySource || !StepsSource || !FrameSource || !Light) {GatePassage::Log("missing-asset"); return false;}
-    DoorMat=UMaterialInstanceDynamic::Create(Response,this);
-    RingMat=UMaterialInstanceDynamic::Create(Response,this);
-    Ring->SetMaterial(0,RingMat);
-    Left->SetMaterial(0,DoorMat);
-    Right->SetMaterial(0,DoorMat);
-    SkyMat=UMaterialInstanceDynamic::Create(SkySource,this);
-    StepMat=UMaterialInstanceDynamic::Create(StepsSource,this);
-    Sky->SetMaterial(0,SkyMat);
-    Stairs->SetMaterial(0,StepMat);
+    if (!DustSource || !VeilSource || !SpillSource || !Light) {GatePassage::Log("missing-asset"); return false;}
     Sparks->SetMaterial(0,Light);
-    CloudMat=UMaterialInstanceDynamic::Create(CloudSource,this);
-    CloudSea->SetMaterial(0,CloudMat);
-    GatePassage::MakeMist(CloudSea);
-    // The frame must remain visible outside the aperture even during MR.
-    FrameMat=UMaterialInstanceDynamic::Create(FrameSource,this);
-    GateFrame->SetMaterial(0,FrameMat);
     Dust->SetMaterial(0,DustSource);
     VeilMat=UMaterialInstanceDynamic::Create(VeilSource,this);
     Veil->SetMaterial(0,VeilMat);
     GatePassage::MakeVeil(Veil);
-    SunForgeGate::BuildFrame(GateFrame);
     SpillMat=UMaterialInstanceDynamic::Create(SpillSource,this);
     DoorMist->SetMaterial(0,SpillMat);
     GatePassage::MakeSpill(DoorMist);
-    GatePassage::MakeSky(Sky);
-    auto Sculpture=[](const TCHAR* Name)
-    {
-        return LoadObject<UStaticMesh>(nullptr,*FString::Printf(
-            TEXT("/Game/SunForgeVR/Scenes/Reality/Art/Meshes/%s.%s"),Name,Name));
-    };
-    // Select a complete set. The older separate dragons require the stone
-    // shader and procedural shafts, whereas the new columns own their UVs.
-    UStaticMesh* NearMesh=Sculpture(TEXT("SM_GateDragonColumn"));
-    UStaticMesh* FarMesh=Sculpture(TEXT("SM_GateDragonColumn_Far"));
-    UMaterialInterface* ColumnSource=Material(TEXT("M_GateDragonColumn"));
-    ColumnMat=NearMesh && FarMesh && ColumnSource
-        ? UMaterialInstanceDynamic::Create(ColumnSource,this) : nullptr;
-    if (!ColumnMat)
-    {
-        GatePassage::Log("column-fallback");
-        NearMesh=Sculpture(TEXT("SM_GateDragon"));
-        FarMesh=Sculpture(TEXT("SM_GateDragon_Far"));
-        if (!NearMesh || !FarMesh) GatePassage::Log("missing-dragon");
-    }
-    else
-    {
-        GatePassage::Log("dragon-columns");
-    }
-    SunForgeGate::BuildSteps(Stairs,NearMesh,FarMesh,ColumnMat.Get());
     return true;
 }
 
@@ -485,8 +389,8 @@ FVector ASunForgeGatePawn::RingPoint() const
 void ASunForgeGatePawn::PoseDoors(float Angle)
 {
     DoorAngle=Angle;
-    Left->SetRelativeTransform(GatePassage::Hinge(-1.f,Angle));
-    Right->SetRelativeTransform(GatePassage::Hinge(1.f,Angle));
+    Left->SetRelativeTransform(LeftRest*GatePassage::Hinge(-1.f,Angle));
+    Right->SetRelativeTransform(RightRest*GatePassage::Hinge(1.f,Angle));
 }
 
 void ASunForgeGatePawn::Sound(USoundWave* Cue, float Gain,const FVector& At)
@@ -496,10 +400,10 @@ void ASunForgeGatePawn::Sound(USoundWave* Cue, float Gain,const FVector& At)
 
 void ASunForgeGatePawn::SetArrival(float Form)
 {
-    for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RingMat.Get(),FrameMat.Get(),VeilMat.Get()})
+    for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RightMat.Get(),RingMat.Get(),FrameMat.Get(),VeilMat.Get()})
         Part->SetScalarParameterValue(TEXT("Form"),Form);
     const bool bBronze=Form>.088f;
-    GateFrame->SetVisibility(bBronze);
+    GateFrame->SetActorHiddenInGame(!bBronze);
     Gate->SetActorHiddenInGame(!bBronze);
     Veil->SetVisibility(Form>0.f && Form<.94f);
 }
@@ -512,18 +416,14 @@ void ASunForgeGatePawn::ShowPassage(float Spread,float Gleam)
         OpenTime+float(SolarSeed & 65535)*(64.f/65536.f),1.f);
     if (OpenTime < SunsetStart+ExtinguishSeconds*.56f)
         UpdateProminences(*SkyMat.Get(),SolarSeed,OpenTime,SolarAngles);
-    for (UMaterialInstanceDynamic* Part : {SkyMat.Get(),StepMat.Get(),CloudMat.Get(),SpillMat.Get(),
-                                             FrameMat.Get(),DoorMat.Get(),RingMat.Get()})
+    for (UMaterialInstanceDynamic* Part : {SpillMat.Get(),FrameMat.Get(),DoorMat.Get(),RightMat.Get(),RingMat.Get()})
         Part->SetVectorParameterValue(TEXT("Dawn"),Dawn);
     const FLinearColor Params(Spread,Gleam,Clock,1.f);
-    SkyMat->SetVectorParameterValue(TEXT("Passage"),Params);
-    StepMat->SetVectorParameterValue(TEXT("Passage"),Params);
-    if (ColumnMat)
+    for (UMaterialInstanceDynamic* Part : PassageMaterials)
     {
-        ColumnMat->SetVectorParameterValue(TEXT("Dawn"),Dawn);
-        ColumnMat->SetVectorParameterValue(TEXT("Passage"),Params);
+        Part->SetVectorParameterValue(TEXT("Dawn"),Dawn);
+        Part->SetVectorParameterValue(TEXT("Passage"),Params);
     }
-    CloudMat->SetVectorParameterValue(TEXT("Passage"),Params);
     const bool bSpilling=OpenTime>1.74f && OpenTime<10.f;
     if (DoorMist->IsVisible()!=bSpilling) DoorMist->SetVisibility(bSpilling);
     if (bSpilling)
@@ -556,12 +456,10 @@ void ASunForgeGatePawn::Enter(EStage Next)
         DoorMist->SetVisibility(false);
         Hands[0]=Hands[1]=FGrip();
         Gate->SetActorHiddenInGame(true);
-        Ring->SetRelativeRotation(FRotator::ZeroRotator);
+        Ring->SetRelativeRotation(RingRest);
         PoseDoors(0.f);
-        CloudSea->SetVisibility(false);
-        GateFrame->SetVisibility(false);
-        Sky->SetVisibility(false);
-        Stairs->SetVisibility(false,true);
+        GateFrame->SetActorHiddenInGame(true);
+        SetSceneryVisible(false,false);
         Sparks->SetVisibility(false);
 #if PLATFORM_ANDROID
         SunForgeXR::Request(SunForgeXR::ERequest::Warmup);
@@ -570,15 +468,14 @@ void ASunForgeGatePawn::Enter(EStage Next)
     case EStage::Establish:
         Log("establish");
         // A replay starts in the same room light as the first closed door.
-        for (UMaterialInstanceDynamic* Part : {FrameMat.Get(),DoorMat.Get(),RingMat.Get()})
+        for (UMaterialInstanceDynamic* Part : {FrameMat.Get(),DoorMat.Get(),RightMat.Get(),RingMat.Get()})
             Part->SetVectorParameterValue(TEXT("Dawn"),FLinearColor::Black);
         Anchor=HeadPose().GetLocation();
+        PlaceScenery(Anchor);
         FarGate=Anchor+FVector(300.,0.,-196.);
-        NearGate=Anchor+FVector(bHeadset ? 70. : 77.,12.,-137.);
-        Gate->SetActorLocation(FarGate);
-        GateFrame->SetWorldLocation(FarGate);
+        MoveGate(FarGate);
         Veil->SetWorldLocation(FarGate+FVector(0.,0.,195.));
-        for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RingMat.Get(),FrameMat.Get()})
+        for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RightMat.Get(),RingMat.Get(),FrameMat.Get()})
             Part->SetVectorParameterValue(TEXT("Arrival"),XYZ(Veil->GetComponentLocation()));
         SetArrival(0.f);
         if (Music) ScorePlaying=UGameplayStatics::SpawnSound2D(this,Music,.34f);
@@ -590,8 +487,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
         break;
     case EStage::Offer:
         Log("reach");
-        Gate->SetActorLocation(NearGate);
-        GateFrame->SetWorldLocation(NearGate);
+        MoveGate(NearGate);
         LiftAngle=0.f;
         Holding=INDEX_NONE;
         LostTime=0.f;
@@ -616,16 +512,13 @@ void ASunForgeGatePawn::Enter(EStage Next)
         GatePassage::PlanProminences(SolarAngles,SolarSeed);
         Sound(Strike,.86f,RingPoint());
         // Keep the sky far away, but use the real position of each eye for the aperture.
-        Sky->SetWorldLocation(Anchor);
-        Stairs->SetWorldLocation(NearGate);
-        CloudSea->SetWorldLocation(NearGate);
         DoorMist->SetWorldLocation(NearGate);
         Dust->SetWorldLocation(NearGate);
         const FLinearColor Centre=XYZ(NearGate+FVector(-6.5,0.,172.));
-        for (UMaterialInstanceDynamic* Part : {SkyMat.Get(),StepMat.Get(),CloudMat.Get(),SpillMat.Get(),
-                                             FrameMat.Get(),DoorMat.Get(),RingMat.Get()})
+        for (UMaterialInstanceDynamic* Part : {SpillMat.Get(),FrameMat.Get(),DoorMat.Get(),RightMat.Get(),RingMat.Get()})
             Part->SetVectorParameterValue(TEXT("PortalCentre"),Centre);
-        if (ColumnMat) ColumnMat->SetVectorParameterValue(TEXT("PortalCentre"),Centre);
+        for (UMaterialInstanceDynamic* Part : PassageMaterials)
+            Part->SetVectorParameterValue(TEXT("PortalCentre"),Centre);
         // Pre-position behind closed leaves, but don't rasterise the portal
         // during the close-up. Even occluded masked surfaces cost on mobile.
         ShowPassage(0.f,.95f);
@@ -633,9 +526,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
     }
     case EStage::Open:
         Log("open");
-        Sky->SetVisibility(true);
-        Stairs->SetVisibility(true,true);
-        CloudSea->SetVisibility(true);
+        SetSceneryVisible(true,true);
         Sound(Swing,.74f,NearGate+FVector(0.,0.,143.));
         break;
     case EStage::Threshold:
@@ -646,6 +537,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
         Log("cross");
         break;
     case EStage::Heaven:
+        SetSceneryVisible(true,false);
         ShowPassage(1.f,0.f);
         Dust->SetVisibility(false);
         Log("heaven");
@@ -978,8 +870,7 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
         if (!bHeadset || Next.X-HeadPose().GetLocation().X>49.)
         {
             ApproachTime=T;
-            Gate->SetActorLocation(Next);
-            GateFrame->SetWorldLocation(Next);
+            MoveGate(Next);
         }
         if (ApproachTime>=TravelSeconds) Enter(EStage::Offer);
         break;
@@ -1038,11 +929,14 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
         if (ReplayHold>=1.5f || bSpace) Enter(EStage::Calibrate);
         return;
     }
-    Ring->SetRelativeRotation(FRotator(0.,0.,-LiftAngle));
+    Ring->SetRelativeRotation(RingRest*FRotator(0.,0.,-LiftAngle).Quaternion());
     // Relative to the static latch so the flash never follows a swinging door.
     const FLinearColor Origin=XYZ(Gate->GetActorLocation()+FVector(-6.566,-19.,107.866));
-    DoorMat->SetVectorParameterValue(TEXT("Knocker"),Origin);
-    DoorMat->SetVectorParameterValue(TEXT("Response"),FLinearColor(0,EchoTime,Seam,1));
+    for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RightMat.Get()})
+    {
+        Part->SetVectorParameterValue(TEXT("Knocker"),Origin);
+        Part->SetVectorParameterValue(TEXT("Response"),FLinearColor(0,EchoTime,Seam,1));
+    }
     RingMat->SetVectorParameterValue(TEXT("Knocker"),Origin);
     RingMat->SetVectorParameterValue(TEXT("Response"),FLinearColor(Illumination,-500.f,0,1));
     UpdateSparks();
@@ -1055,6 +949,6 @@ void ASunForgeGatePawn::EndPlay(const EEndPlayReason::Type Reason)
 #endif
     if (IsValid(ScorePlaying)) ScorePlaying->Stop();
     if (IsValid(GuidePlaying)) GuidePlaying->Stop();
-    if (!bStandalone && IsValid(Gate)) Gate->Destroy();
+    if (IsValid(GateLevel)) GateLevel->SetIsRequestingUnloadAndRemoval(true);
     Super::EndPlay(Reason);
 }

@@ -33,14 +33,13 @@ $requiredFiles = @("$batch\Build.bat", "$batch\RunUAT.bat", "$JavaHome\bin\java.
 $cookOptions = @()
 $mainGame = !($MeshPreview -or $GoldPreview -or $GatePreview)
 if ($mainGame -or $GatePreview) {
-    # Runtime loads do not create map references. Share the gate assets but
-    # keep the voice audition and the inspection map out of the main game.
+    # Both entry points use the actual art map and its hard references.
+    # Only the standalone preview loads the guide audition.
+    $gateMap = 'SunForgeVR/Scenes/Reality/Maps/L_GatePreview'
+    $requiredFiles += "$projectDir/Content/$gateMap.umap"
     $gateAssets = @(
-        'Art/BP_Reality_Gate_01','Art/Materials/M_GateDawn','Art/Materials/M_GateStone',
-        'Art/Meshes/SM_GateDragonColumn','Art/Meshes/SM_GateDragonColumn_Far','Art/Materials/M_GateDragonColumn',
-        'Art/Meshes/SM_GateDragon','Art/Meshes/SM_GateDragon_Far',
-        'Art/Materials/M_GateEmber','Art/Materials/M_GateResponse','Art/Materials/M_GateCloud',
-        'Art/Materials/M_GateSpill','Art/Materials/M_GateFrame','Art/Materials/M_GateDust','Art/Materials/M_GateVeil',
+        'Art/Materials/M_GateEmber','Art/Materials/M_GateSpill',
+        'Art/Materials/M_GateDust','Art/Materials/M_GateVeil',
         'Audio/SW_GateApproach','Audio/SW_GateKnock','Audio/SW_GateRumble',
         'Audio/SW_GateVisitor','Audio/SW_GateMusic'
     )
@@ -50,18 +49,13 @@ if ($mainGame -or $GatePreview) {
         $requiredFiles += "$projectDir/Content/$asset.uasset"
         "/Game/$asset"
     }
-    if ($mainGame) {
-        $requiredFiles += "$EngineRoot/Engine/Content/MapTemplates/Sky/DaylightAmbientCubemap.uasset"
-        $gatePackages += '/Engine/MapTemplates/Sky/DaylightAmbientCubemap'
-    }
     $cookOptions = @("-AdditionalCookerOptions=-Package=$($gatePackages -join '+')")
 }
 if ($GatePreview) {
-    $gateMap = 'SunForgeVR/Scenes/Reality/Maps/L_GatePreview'
-    $requiredFiles += "$projectDir/Content/$gateMap.umap"
     $maps = "/Game/$gateMap"
 } else {
     $maps = '/Game/SunForgeVR/Maps/L_Opening+/Game/SunForgeVR/Maps/L_Startup'
+    if ($mainGame) { $maps += "+/Game/$gateMap" }
     $requiredFiles += @("$projectDir\Content\Movies\SunForgeVR\Opening.mp4",
         "$projectDir\Content\SunForgeVR\Scenes\Reality\Audio\SW_UI_Glow.uasset",
         "$projectDir\Content\SunForgeVR\Scenes\Reality\Audio\SW_UI_Cinders.uasset",

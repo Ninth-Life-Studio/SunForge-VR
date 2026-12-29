@@ -1,7 +1,6 @@
 #include "SunForgeGateSteps.h"
-#include "Components/StaticMeshComponent.h"
+#if WITH_EDITOR
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
 #include "ProceduralMeshComponent.h"
 
 namespace SunForgeGate
@@ -50,7 +49,7 @@ struct FTemplePath
         FStone C;
         double Ambient;
     };
-    FVector2D Grain;
+    FVector2D Grain = FVector2D::ZeroVector;
     static constexpr double Slate=2., Alloy=2.5, Brass=3.;
 
     void Face(FPoint A,FPoint B,FPoint C,FPoint D,double Material=Slate,bool Reverse=false,bool Fan=false)
@@ -260,334 +259,58 @@ struct FTemplePath
 #include "GateTerrace.inl"
 #include "GateFrame.inl"
 
-// The supports and fallback shafts share the path batch. Both types use the
-// same frame: angle zero faces the player, positive angles turn inward.
-struct FHuabiao
+// Match the sculpt's local frame, including the mirror on the right.
+// One support mesh can then follow any edited column as an identity child.
+struct FPlinth
 {
     FTemplePath& Mesh;
-    const FVector Base;
-    const bool Far;
-    const FVector Front, Inward;
-    const FVector Z = FVector::UpVector;
-    static constexpr double Cycle = 2. * UE_DOUBLE_PI;
-    static constexpr double Rock=0., Verdigris=.5, Gold=1.;
-    FHuabiao(FTemplePath& InMesh,FVector P,bool Distant) :
-        Mesh(InMesh), Base(P), Far(Distant),
-        Front(FVector(-P.X-70.,-P.Y-12.,0).GetSafeNormal()),
-        Inward(FVector(FMath::Abs(Front.Y),P.Y<0. ? -Front.X : Front.X,0)) {}
 
-    FVector Rad(double A) const { return Front*FMath::Cos(A)+Inward*FMath::Sin(A); }
-    FVector Side(double A) const { return Inward*FMath::Cos(A)-Front*FMath::Sin(A); }
-    static double Sat(double X) { return FMath::Clamp(X,0.,1.); }
-
-    FTransform DragonPose() const
+    void Cut(const FVector& P,const FVector& N,double U,double V,double AO)
     {
-        // The sculpt's +X runs inward and +Y faces the player. Mirror local Y
-        // on the right so the claws and face turn toward the centre on both sides.
-        return FTransform(Inward.Rotation(),Base,FVector(1.,Base.Y>0. ? -1. : 1.,1.));
-    }
-
-    static double CoilAngle(double T)
-    {
-        return .68+Cycle*(T-1.)*1.95+.15*FMath::Sin(T*12.);
-    }
-
-    static double CoilAtHeight(double Height)
-    {
-        // Invert the sculpt's monotone centreline once per course. A linear
-        // pitch puts the shadow on bare stone below the raised neck.
-        double Low=0.,High=1.;
-        for (int32 I=0; I<11; ++I)
-        {
-            const double T=.5*(Low+High);
-            const double Lift=Sat((T-.89)/.11);
-            const double Zcm=76.+141.*T+3.*FMath::Sin(2.5*Cycle*T)+7.*Lift*Lift;
-            if (Zcm<Height) Low=T;
-            else High=T;
-        }
-        return .5*(Low+High);
-    }
-
-    void Cut(FVector P,FVector N,double U,double V,double Finish,double AO)
-    {
-        // Albedo and sky access only. The sun and the player both move, so
-        // the shader must evaluate rim and reflection on the actual normal.
-        const float Sky=float(Sat(.5+.5*N.Z));
-        const float Plating=float(Sat(2.*Finish-1.));
-        const bool Stone=Finish<.25 || Finish==FTemplePath::Slate;
-        FStone Body;
-        if (Stone)
-        {
-            Body=FStone(.41f,.39f,.346f)*(.59f+.41f*Sky);
-        }
-        else
-        {
-            const double Oxide=.5+.31*FMath::Sin(U*.237+P.Z*.22)+.19*FMath::Cos(P.Z*.79-V*.186);
-            const FStone Copper=FMath::Lerp(FStone(.092f,.05f,.026f),FStone(.063f,.16f,.133f),float(Sat(Oxide)));
-            Body=FMath::Lerp(Copper,FStone(.835f,.44f,.132f),Plating)*(.65f+.35f*Sky);
-        }
-        Body=Shade(Body,float(AO));
-        const float Depth=float(Sat((Base.Z-P.Z-37.)/340.));
-        Body=FMath::Lerp(Body,FStone(.61f,.405f,.278f),Depth);
+        const float Sky=FMath::Clamp(float(.5+.5*N.Z),0.f,1.f);
+        const float Depth=FMath::Clamp(float((-P.Z-37.)/340.),0.f,1.f);
+        const FStone Body=Shade(FStone(.41f,.39f,.346f),(.59f+.41f*Sky)*float(AO));
         Mesh.Positions.Add(P);
         Mesh.Normals.Add(N);
         Mesh.UV.Emplace(U*.01,V*.01);
-        Mesh.Surface.Emplace(Finish,AO);
-        Mesh.Colours.Add(Body);
+        Mesh.Surface.Emplace(FTemplePath::Slate,AO);
+        Mesh.Colours.Add(FMath::Lerp(Body,FStone(.61f,.405f,.278f),Depth));
     }
 
-    // Stitch a row of adjacent profiles, with one duplicate at the UV seam.
-    void Stitch(int32 Stride)
+    void Build()
     {
-        const int32 First=Mesh.Positions.Num()-2*Stride;
-        for (int32 I=First; I<First+Stride-1; ++I)
-        {
-            const int32 J=I+Stride;
-            const FVector N=FVector::CrossProduct(Mesh.Positions[I+1]-Mesh.Positions[I],Mesh.Positions[J]-Mesh.Positions[I]);
-            if ((N|Mesh.Normals[I])<0.)
-                Mesh.Indices.Append({I,I+1,J,J,I+1,J+1});
-            else
-                Mesh.Indices.Append({I,J,I+1,J,J+1,I+1});
-        }
-    }
-
-    struct FCourse { double H,R,M,A; };
-    template <int32 Num>
-    void Turn(const FCourse (&Form)[Num])
-    {
-        const int32 Count=Far ? 24 : 40;
-        for (int32 Row=0; Row<Num; ++Row)
-        {
-            const auto& C=Form[Row];
-            const auto& Prev=Form[FMath::Max(0,Row-1)];
-            const auto& Next=Form[FMath::Min(Num-1,Row+1)];
-            const double T=CoilAtHeight(C.H);
-            const double Coil=CoilAngle(T);
-            for (int32 I=0; I<=Count; ++I)
-            {
-                const double A=Cycle*I/Count;
-                const FVector Dir=Rad(A);
-                const FVector N=(Dir*(Next.H-Prev.H)-Z*(Next.R-Prev.R)).GetSafeNormal();
-                double Occlusion=C.A;
-                if (C.H>=68. && C.H<=224.)
-                {
-                    const double Distance=FMath::Abs(FMath::Sin((A-Coil)*.5));
-                    Occlusion*=1.-.68*Sat(T*6.)*Sat((1.-T)*9.)*(1.-Sat(Distance*2.2));
-                    // The two hands and two feet rest below the centreline.
-                    auto Contact=[&](double Root,double Height,double Reach)
-                    {
-                        const double D=FMath::Sin((A-CoilAngle(Root)-Reach)*.5)*4.3;
-                        const double H=(C.H-Height)/16.;
-                        Occlusion*=1.-.58*Sat(1.-D*D-H*H);
-                    };
-                    Contact(.903,189.,.84);
-                    Contact(.647,149.,.84);
-                    Contact(.407,109.,.57);
-                    Contact(.167,81.,.57);
-                }
-                Cut(Base+Dir*C.R+Z*C.H,N,A*29.,C.H,C.M,Occlusion);
-            }
-            if (Row>0) Stitch(Count+1);
-        }
-    }
-
-    void Shaft()
-    {
-        // Sample the contact shadow along the helix even on straight courses.
-        // Long spans here would stretch a dark patch across the whole shaft.
-        const FCourse Form[]={
-            {52,31,Verdigris,.31},{54,31,Verdigris,.43},{55,32,.61,.81},
-            {57,32,Gold,.94},{58,31,Verdigris,.46},{63,30,Verdigris,.79},
-            {64,31,.73,.89},{65,31,Gold,1},{67,30,.76,.58},
-            {68,28,Rock,.26},{73,27.8,Rock,.62},{78,27.71,Rock,.79},
-            {84,27.6,Rock,1},{91,27.55,Rock,1},
-            {99.2,27.5,Rock,1},{99.7,27.3,.76,.88},{100.3,26.41,Verdigris,.27},
-            {101.4,26.41,Verdigris,.31},{102.1,27.4,Rock,.68},{104.3,27.4,Rock,.97},
-            {111,27.3,Rock,1},{118,27.2,Rock,1},{124,27.09,Rock,1},
-            {130,26.98,Rock,1},{136,26.88,Rock,1},{142,26.77,Rock,1},
-            {148,26.66,Rock,1},{154,26.55,Rock,1},{161,26.43,Rock,1},
-            {168,26.3,Rock,1},{174,26.12,Rock,.98},{181,25.9,Rock,.96},{187,25.72,Rock,.94},
-            {194,25.5,Rock,.92},{194.6,25.3,.76,.88},{195.1,24.48,Verdigris,.26},
-            {196.3,24.48,Verdigris,.3},{197,25.4,Rock,.59},{199.4,25.3,Rock,.91},
-            {205,25.12,Rock,.9},{211,24.93,Rock,.9},{217,24.73,Rock,.89},{222,24.6,Rock,.87},
-            {242,24.1,Rock,.78},{250,23.7,Rock,.28},
-            {251,25,.62,.51},{253,26,.76,.91},{254,26,Gold,1},
-            {255,25,Verdigris,.71},{259,25,Verdigris,.3}
+        // Offsets are measured from the bottom of the sculpt. The final
+        // course is inset into the sculpt by 7 mm to cover the uneven sole.
+        struct FCourse { double Height, Radius, AO; };
+        constexpr FCourse Courses[]={
+            {-545,57,.2},{-180,49,.48},{-28,49,.77},{-14,49,.42},
+            {-9,54,.37},{-7,55,.77},{-2,55,.88},{.7,52,.96},{.7,1,.43}
         };
-        Turn(Form);
-    }
-
-    void Gem(FVector Centre,FVector X,FVector Y,FVector W,double Metal,int32 Sides)
-    {
-        const int32 N=Far ? FMath::Max(6,Sides*2/3) : Sides;
-        const int32 Steps=FMath::Max(4,N/2);
-        const FVector NX=X/X.SizeSquared(),NY=Y/Y.SizeSquared(),NW=W/W.SizeSquared();
-        for (int32 J=0; J<=Steps; ++J)
-        {
-            const double L=UE_DOUBLE_PI*(.999*J/Steps-.4995);
-            const double C=FMath::Cos(L), S=FMath::Sin(L);
-            for (int32 I=0; I<=N; ++I)
-            {
-                const double A=Cycle*I/N;
-                const double SX=C*FMath::Cos(A), SY=C*FMath::Sin(A);
-                const FVector P=Centre+X*SX+Y*SY+W*S;
-                const FVector Normal=(NX*SX+NY*SY+NW*S).GetSafeNormal();
-                Cut(P,Normal,A*X.Size(),L*W.Size(),Metal,.93);
-            }
-            if (J) Stitch(N+1);
-        }
-    }
-
-    // The chamfered plinth and roof are cut in eight faces. R is the apothem,
-    // M is the finish of the surface ending at this course. Only the outer
-    // eaves kick upwards at the hips. The load-bearing courses stay level.
-    struct FEdge { double H,R,M,A,Lift; };
-    template <int32 Num>
-    void Octagon(const FEdge (&Form)[Num])
-    {
         constexpr double Half=.414213562373095;
-        const int32 Steps=Far ? 2 : 4;
         for (int32 I=0; I<8; ++I)
         {
-            const double A=Cycle*(I+.21)/8.;
-            const FVector D=Rad(A), B=Side(A);
-            for (int32 J=1; J<Num; ++J)
+            const double A=2.*UE_DOUBLE_PI*(I+.21)/8.;
+            const FVector D(FMath::Sin(A),FMath::Cos(A),0.);
+            const FVector B(D.Y,-D.X,0.);
+            for (int32 J=1; J<int32(UE_ARRAY_COUNT(Courses)); ++J)
             {
-                const FEdge& Lo=Form[J-1];
-                const FEdge& Hi=Form[J];
-                for (int32 K=0; K<=Steps; ++K)
+                const FCourse& Lo=Courses[J-1];
+                const FCourse& Hi=Courses[J];
+                const double H=Hi.Height-Lo.Height;
+                const FVector N=(D*H-FVector::UpVector*(Hi.Radius-Lo.Radius)).GetSafeNormal();
+                for (const double T : {-1.,1.})
                 {
-                    const double T=2.*K/Steps-1.;
-                    const double Bend=T*T*T*T;
-                    const double H=Hi.H-Lo.H+Bend*(Hi.Lift-Lo.Lift);
-                    const double R=Hi.R-Lo.R;
-                    for (const FEdge* Ring : {&Lo,&Hi})
+                    for (const FCourse* Ring : {&Lo,&Hi})
                     {
-                        const double Slope=4.*Ring->Lift*T*T*T/(Half*Ring->R);
-                        const FVector N=(D*(H-Half*T*R*Slope)+B*(R*Slope)-Z*R).GetSafeNormal();
-                        const FVector P=Base+(D+B*(T*Half))*Ring->R+Z*(Ring->H+Ring->Lift*Bend);
-                        // A flat cap has no height span. Project the stone
-                        // in plan so its grain runs across all eight sectors.
-                        if (Hi.M==FTemplePath::Slate && FMath::Abs(H)<.001)
-                            Cut(P,N,P.X,P.Y,Hi.M,Ring->A);
-                        else
-                            Cut(P,N,(I*2.+T)*19.,Ring->H,Hi.M,Ring->A);
+                        const FVector P=(D+B*(T*Half))*Ring->Radius+FVector::UpVector*Ring->Height;
+                        if (H==0.) Cut(P,N,P.X,P.Y,Ring->AO);
+                        else Cut(P,N,(I*2.+T)*19.,Ring->Height,Ring->AO);
                     }
-                    if (K>0) Stitch(2);
                 }
+                const int32 K=Mesh.Positions.Num()-4;
+                Mesh.Indices.Append({K,K+2,K+1,K+2,K+3,K+1});
             }
         }
-    }
-
-    void Plinth(bool bWholeColumn)
-    {
-        // Recessed cloud relief between wide dressed stone ledges. A dark
-        // channel under the top fillet separates the socket from the block.
-        constexpr double Stone=FTemplePath::Slate;
-        constexpr FEdge Support[]={
-            {-545,57,Stone,.2,0},{-180,49,Stone,.48,0},{-28,49,Stone,.77,0},
-            {-14,49,Stone,.42,0},{-9,54,Stone,.37,0},{-7,55,Stone,.77,0}
-        };
-        Octagon(Support);
-        if (bWholeColumn)
-        {
-            // The imported foot starts at zero. Slightly inset it into a
-            // capped pad to close uneven soles without coplanar surfaces.
-            constexpr FEdge Pad[]={
-                {-7,55,Stone,.77,0},{-2,55,Stone,.88,0},
-                {.7,52,Stone,.96,0},{.7,1,Stone,.43,0}
-            };
-            Octagon(Pad);
-            return;
-        }
-        constexpr FEdge Foot[]={
-            {-7,55,Stone,.77,0},
-            {2,55,Stone,.84,0},{4,53,Stone,1,0},{5,51,Stone,.9,0},
-            {5,48,Verdigris,.55,0},{7,48,.7,.8,0},{8,45,Gold,.86,0},
-            {9,42,Verdigris,.32,0},{12,42,Rock,.8,0},{28,42,Rock,.79,0},
-            {31,42,Rock,.31,0},{31,46,Verdigris,.41,0},{33,48,.59,.8,0},
-            {34.5,48,Gold,1,0},{35,46,.68,.75,0},{36,46,Verdigris,.39,0},
-            {37,49,Stone,.62,0},{41,49,Stone,.96,0},{43,47,Stone,1,0},
-            {45,42,Stone,.9,0},{48,38,Stone,.89,0},{52,36,Stone,.65,0},
-            {53,35,Verdigris,.52,0},{54,33,.73,.92,0},{54,26,Gold,.42,0}
-        };
-        Octagon(Foot);
-    }
-
-    // A continuous cast key band in the upper frieze. Each mitre shares
-    // its shoulders with the next, the bevel returns into the bronze bed.
-    void KeyBand()
-    {
-        // u and h are measured across one face, x and y are miter offsets.
-        struct FKey { double U,H,X,Y; };
-        constexpr double Half=39.*.414213562373095;
-        constexpr FKey Turns[]={
-            {-Half,-5.,0.,1.},{-4.,-5.,-1.,1.},{-4.,.6,-1.,-1.},
-            {-9.5,.6,0.,-1.}
-        };
-        for (int32 I=0; I<8; ++I)
-        {
-            const double A=Cycle*(I+.21)/8.;
-            const FVector D=Rad(A), B=Side(A);
-            const auto Strip=[&](const auto& Path,double Sign)
-            {
-                for (const FKey& Q : Path)
-                {
-                    for(double K : {-1.,0.,1.})
-                    {
-                        const double Radius=K==0. ? 40.19 : 38.86;
-                        const double U=(FMath::Abs(Q.U)==Half ? Q.U*Radius/39. : Q.U+Q.X*K*1.13)*Sign;
-                        const double H=281.+(Q.H+Q.Y*K*1.13)*Sign;
-                        Cut(Base+D*Radius+B*U+Z*H,(D+Z*(.5*K*Q.Y*Sign)).GetSafeNormal(),
-                            U,H,K==0. ? .96 : .59,K==0. ? 1. : .55);
-                    }
-                    if (&Q!=&Path[0]) Stitch(3);
-                }
-            };
-            Strip(Turns,1.);
-            Strip(Turns,-1.);
-            constexpr FKey Return[]={
-                {-Half,5.,0.,1.},{0.,5.,1.,1.},{0.,-5.,1.,1.},{Half,-5.,0.,1.}
-            };
-            Strip(Return,1.);
-        }
-    }
-
-    void Crown()
-    {
-        // The soffit is in shadow. Only the bevel, drip edge and lip of the
-        // socket pick up light. The top courses sweep up over the eight hips.
-        constexpr FEdge Roof[]={
-            {258,21,Verdigris,.21,0},{258,29,Verdigris,.33,0},
-            {260,30,.72,.73,0},{261,30,Gold,.91,0},{262,29,Verdigris,.5,0},
-            {266,32,Verdigris,.57,0},{269,38,.58,.68,0},
-            {270,41,.71,.81,0},{272,41,Gold,1,0},{273,39,Verdigris,.42,0},
-            {289,39,Verdigris,.52,0},{290,42,.7,.78,0},{291,42,Gold,.94,0},
-            {292,44,Verdigris,.42,0},{295,48,.66,.71,1.},
-            {296,52,Verdigris,.51,2.},{296.5,57,Verdigris,.33,3.7},
-            {298,58,.66,.87,4.},{300,58,Gold,1,4.},{301,57,.78,.83,4.},
-            {302,54,Verdigris,.52,3.6},{303,51,Verdigris,.8,2.9},
-            {305,41,.58,.88,1.6},{309,30,.64,.8,.6},{313,24,.59,.62,0},
-            {314,23,Gold,.94,0},{314,16,Verdigris,.35,0}
-        };
-        Octagon(Roof);
-        if (!Far) KeyBand();
-        const FCourse Socket[]={
-            {313,20,Verdigris,.34},{315,22,.76,.82},{317,22,Gold,1},
-            {318,20,.58,.43},{319,16,Verdigris,.48},{322,14,Verdigris,.73},
-            {325,14,.66,.81},{328,17,.67,.82},{330,18,Gold,1},
-            {332,18,.67,.76},{333,17,Gold,.91},{333,12,Verdigris,.37}
-        };
-        Turn(Socket);
-        Gem(Base+Z*344.,Inward*19.,Front*19.,Z*19.,Gold,28);
-    }
-
-    void Build(bool bWholeColumn)
-    {
-        Plinth(bWholeColumn);
-        if (bWholeColumn) return;
-        Shaft();
-        Crown();
     }
 };
 }
@@ -595,59 +318,26 @@ struct FHuabiao
 void BuildFrame(UProceduralMeshComponent* Mesh)
 {
     FTemplePath Frame;
-    Frame.Grain=FVector2D::ZeroVector;
     BuildBronzeFrame(Frame);
-    UE_LOG(LogTemp,Display,TEXT("Gate frame triangles=%d"),Frame.Indices.Num()/3);
     Mesh->CreateMeshSection_LinearColor(0,Frame.Positions,Frame.Indices,Frame.Normals,
         Frame.UV,Frame.Surface,{},{},Frame.Colours,{},false,false);
 }
 
-void BuildSteps(UProceduralMeshComponent* Mesh,UStaticMesh* NearMesh,UStaticMesh* FarMesh,
-                UMaterialInterface* ColumnMaterial)
+void BuildStone(UProceduralMeshComponent* Mesh,EStonePart Part)
 {
-    if (!Mesh) return;
     FTemplePath Path;
-    const int32 Budget=78000;
-    Path.Positions.Reserve(Budget);
-    Path.UV.Reserve(Budget);
-    Path.Surface.Reserve(Budget);
-    Path.SunBlock.Reserve(Budget);
-    Path.Normals.Reserve(Budget);
-    Path.Colours.Reserve(Budget);
-    Path.Indices.Reserve(330000);
-    for (int32 Row=0; Row<28; ++Row)
-        Path.Step(Row);
-    BuildLanding(Path);
-    BuildTerrace(Path);
-    auto BuildColumn=[&](FVector Base,bool bFar)
+    switch (Part)
     {
-        FHuabiao Column(Path,Base,bFar);
-        Column.Build(ColumnMaterial!=nullptr);
-        UStaticMesh* Sculpture=bFar ? FarMesh : NearMesh;
-        if (!Sculpture) return;
-        auto* Dragon=NewObject<UStaticMeshComponent>(Mesh->GetOwner());
-        Dragon->SetMobility(Mesh->GetMobility());
-        Dragon->SetupAttachment(Mesh);
-        Dragon->SetRelativeTransform(Column.DragonPose());
-        Dragon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Dragon->SetGenerateOverlapEvents(false);
-        Dragon->SetCanEverAffectNavigation(false);
-        Dragon->SetCastShadow(false);
-        Dragon->SetVisibility(Mesh->IsVisible());
-        Dragon->SetStaticMesh(Sculpture);
-        Dragon->SetMaterial(0,ColumnMaterial ? ColumnMaterial : Mesh->GetMaterial(0));
-        Dragon->RegisterComponent();
-    };
-    for (const double S : {-1.,1.})
-    {
-        BuildColumn(FVector(378,224*S,25),false);
-        BuildColumn(FVector(818,295*S,60),true);
+        case EStonePart::Steps:
+            for (int32 Row=0; Row<28; ++Row) Path.Step(Row);
+            break;
+        case EStonePart::Landing: BuildLanding(Path); break;
+        case EStonePart::Terrace: BuildTerrace(Path); break;
+        case EStonePart::Plinth: FPlinth{Path}.Build(); break;
     }
-
     Path.SunBlock.SetNumZeroed(Path.Positions.Num());
-    check(Path.Indices.Num()<112000*3);
-    UE_LOG(LogTemp,Display,TEXT("Gate path triangles=%d"),Path.Indices.Num()/3);
     Mesh->CreateMeshSection_LinearColor(0,Path.Positions,Path.Indices,Path.Normals,
         Path.UV,Path.Surface,Path.SunBlock,{},Path.Colours,{},false,false);
 }
 }
+#endif

@@ -34,7 +34,28 @@ protected:
     void StartGate();
     bool IsGateRunning() const { return bGateRunning; }
 private:
-    void SpawnOpeningGate();
+    bool BindGateScene();
+    void PlaceScenery(const FVector& Eye);
+    void SetSceneryVisible(bool bVisible, bool bThroughPortal);
+    void MoveGate(const FVector& Position);
+
+    // Only translate top-level actors. Child transforms, including the stone
+    // sockets below each column, stay exactly as authored across replays.
+    struct FScenePiece
+    {
+        TWeakObjectPtr<AActor> Actor;
+        bool bPortalMaterial;
+    };
+    TArray<FScenePiece> Scenery;
+    TMap<TWeakObjectPtr<AActor>, FVector> SceneryRoots;
+    FVector AuthoredEye = FVector::ZeroVector;
+    FVector AuthoredGate = FVector::ZeroVector;
+    FVector FrameOffset = FVector::ZeroVector;
+    FTransform LeftRest, RightRest;
+    FQuat RingRest = FQuat::Identity;
+    UPROPERTY(Transient) TObjectPtr<class ULevelStreamingDynamic> GateLevel;
+    UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> PassageMaterials;
+    UPROPERTY(Transient) TObjectPtr<AActor> GateFrame;
     enum class EStage : uint8 { Calibrate, Establish, Approach, Offer, Lift, Drop, Resonance, Open, Threshold, Cross, Heaven };
     struct FGrip
     {
@@ -66,11 +87,7 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Left;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Right;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Ring;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sky;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> Stairs;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Sparks;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> CloudSea;
-    UPROPERTY() TObjectPtr<UProceduralMeshComponent> GateFrame;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> DoorMist;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Dust;
     UPROPERTY() TObjectPtr<UProceduralMeshComponent> Veil;
@@ -84,12 +101,10 @@ private:
     bool bVisitorPlayed = false;
     bool bGuidePlayed = false;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SpillMat;
-    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CloudMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SkyMat;
-    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> StepMat;
-    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> ColumnMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RingMat;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> DoorMat;
+    UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> RightMat;
     UPROPERTY() TObjectPtr<USoundWave> Slide;
     UPROPERTY() TObjectPtr<USoundWave> Strike;
     UPROPERTY() TObjectPtr<USoundWave> Swing;
