@@ -35,7 +35,7 @@ $mainGame = !($MeshPreview -or $GoldPreview -or $GatePreview)
 if ($mainGame -or $GatePreview) {
     # Both entry points use the actual art map and its hard references.
     # Only the standalone preview loads the guide audition.
-    $gateMap = 'SunForgeVR/Scenes/Reality/Maps/L_GatePreview'
+    $gateMap = 'SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn'
     $requiredFiles += "$projectDir/Content/$gateMap.umap"
     $gateAssets = @(
         'Art/Materials/M_GateEmber','Art/Materials/M_GateSpill',

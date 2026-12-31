@@ -10,7 +10,7 @@ class UMaterialInstanceDynamic;
 class USoundWave;
 class USoundAttenuation;
 
-/** Only L_GatePreview uses this mode. No video, room capture or pose visualizer. */
+/** The standalone gate maps share this mode. No video, room capture or pose visualizer. */
 UCLASS()
 class SUNFORGEVR_API ASunForgeGatePreviewMode : public AGameModeBase
 {
@@ -38,6 +38,7 @@ private:
     void PlaceScenery(const FVector& Eye);
     void SetSceneryVisible(bool bVisible, bool bThroughPortal);
     void MoveGate(const FVector& Position);
+    void UpdateColumnVisibility();
 
     // Only translate top-level actors. Child transforms, including the stone
     // sockets below each column, stay exactly as authored across replays.
@@ -47,6 +48,8 @@ private:
         bool bPortalMaterial;
     };
     TArray<FScenePiece> Scenery;
+    TArray<TWeakObjectPtr<AActor>> SolidColumns;
+    TMap<TWeakObjectPtr<UMaterialInstanceDynamic>,float> ColumnHighlights;
     TMap<TWeakObjectPtr<AActor>, FVector> SceneryRoots;
     FVector AuthoredEye = FVector::ZeroVector;
     FVector AuthoredGate = FVector::ZeroVector;

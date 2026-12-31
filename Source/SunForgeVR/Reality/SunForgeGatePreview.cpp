@@ -424,6 +424,11 @@ void ASunForgeGatePawn::ShowPassage(float Spread,float Gleam)
         Part->SetVectorParameterValue(TEXT("Dawn"),Dawn);
         Part->SetVectorParameterValue(TEXT("Passage"),Params);
     }
+    if (Stage>=EStage::Open && Stage<EStage::Cross) UpdateColumnVisibility();
+    if (Stage==EStage::Cross && Spread<1.f) UpdateColumnVisibility();
+    const float Reflection=(.18f+.82f*Ease(Dawn.R*1.8f))*(1.f-.93f*Ease(Dawn.G));
+    for (const auto& Highlight : ColumnHighlights)
+        if (auto* MID=Highlight.Key.Get()) MID->SetScalarParameterValue(TEXT("GoldFill"),Highlight.Value*Reflection);
     const bool bSpilling=OpenTime>1.74f && OpenTime<10.f;
     if (DoorMist->IsVisible()!=bSpilling) DoorMist->SetVisibility(bSpilling);
     if (bSpilling)

@@ -18,7 +18,7 @@ bool ASunForgeGatePawn::BindGateScene()
         // clock, XR tracking origin and passthrough session alive.
         bool bLoaded=false;
         GateLevel=ULevelStreamingDynamic::LoadLevelInstance(this,
-            TEXT("/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview"),
+            TEXT("/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn"),
             FVector::ZeroVector,FRotator::ZeroRotator,bLoaded);
         if (!bLoaded || !GateLevel) return false;
         World->FlushLevelStreaming(EFlushLevelStreamingType::Full);
@@ -79,7 +79,29 @@ bool ASunForgeGatePawn::BindGateScene()
                 if (Actor->ActorHasTag(TEXT("GateSky"))) SkyMat=MID;
             }
         }
-        Columns+=Actor->ActorHasTag(TEXT("GateColumn")) ? 1 : 0;
+        if (Actor->ActorHasTag(TEXT("GateColumn")))
+        {
+            ++Columns;
+            if (!bMasked) SolidColumns.Add(Actor);
+            // Preserve the artist's original peak reflection on opaque gilding.
+            for (auto* Mesh : Meshes)
+            {
+                for (int32 Slot=0; Slot<Mesh->GetNumMaterials(); ++Slot)
+                {
+                    auto* Source=Mesh->GetMaterial(Slot);
+                    float Gold=0.f;
+                    if (!Source || bMasked || !Source->GetScalarParameterValue(FMaterialParameterInfo(TEXT("GoldFill")),Gold))
+                        continue;
+                    auto*& MID=Instances.FindOrAdd(Source);
+                    if (!MID)
+                    {
+                        MID=UMaterialInstanceDynamic::Create(Source,this);
+                        ColumnHighlights.Add(MID,Gold);
+                    }
+                    Mesh->SetMaterial(Slot,MID);
+                }
+            }
+        }
         Scenery.Add({Actor,bMasked});
         AActor* Root=Actor->GetRootComponent()->GetAttachmentRootActor();
         if (Root && Root->GetLevel()==Layout && !Root->ActorHasTag(TEXT("SunForgeGate")) &&
@@ -138,9 +160,39 @@ void ASunForgeGatePawn::MoveGate(const FVector& Position)
 
 void ASunForgeGatePawn::SetSceneryVisible(bool bVisible,bool bThroughPortal)
 {
-    // An ordinary prop has no aperture clip. Only reveal it when the room
-    // has been completely replaced, so it cannot leak into passthrough.
+    // The solid pillars have their own conservative aperture test below.
+    // Other unmasked props stay hidden until the threshold is crossed.
     for (const auto& Piece : Scenery)
         if (AActor* Actor=Piece.Actor.Get())
             Actor->SetActorHiddenInGame(!bVisible || (bThroughPortal && !Piece.bPortalMaterial));
+}
+
+void ASunForgeGatePawn::UpdateColumnVisibility()
+{
+    // The art pillars have an opaque material. Let the leaves occlude them
+    // normally if their entire bounds fit through the opening for both eyes.
+    // Retain the old fallback for extreme leans and columns moved out of view.
+    if (SolidColumns.IsEmpty()) return;
+    const FVector Eye=HeadPose().GetLocation();
+    const FVector Portal=NearGate+FVector(-6.5,0.,172.);
+    const double Distance=Portal.X-Eye.X;
+    for (const auto& Weak : SolidColumns)
+    {
+        AActor* Column=Weak.Get();
+        if (!Column) continue;
+        FVector Centre, Extent;
+        Column->GetActorBounds(false,Centre,Extent);
+        const FVector Delta=Centre-Eye;
+        bool bInside=Distance>0. && Delta.X-Extent.X>Distance;
+        // The projected extrema on either axis occur on the near or far face.
+        // Leave 7 cm for stereo separation and small late head-pose updates.
+        for (double X : {Delta.X-Extent.X,Delta.X+Extent.X})
+        {
+            if (!bInside) break;
+            const double T=Distance/X;
+            const FVector Hit=Eye+T*Delta-Portal;
+            bInside=FMath::Abs(Hit.Y)+T*Extent.Y<111.6 && FMath::Abs(Hit.Z)+T*Extent.Z<164.6;
+        }
+        if (Column->IsHidden()==bInside) Column->SetActorHiddenInGame(!bInside);
+    }
 }
