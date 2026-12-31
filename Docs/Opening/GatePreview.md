@@ -2,7 +2,9 @@
 
 ## 编辑门后场景
 
-打开 **`Content/SunForgeVR/Scenes/Reality/Maps/L_GatePreview`** 即可布景。编辑器默认展示门已打开、太阳升起的画面。运行时从关门开始，正式游戏把同一张地图预加载为 `L_Opening` 的子关卡，独立演示直接进入这张地图。
+打开暖霞版 **`Content/SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn`** 即可布景。编辑器默认展示门已打开、太阳升起的画面。运行时从关门开始，正式游戏把同一张地图预加载为 `L_Opening` 的子关卡，独立演示直接进入这张地图。
+
+原版 `L_GatePreview` 留作对照，两张图都能在编辑器中直接点运行。`Config/DefaultEngine.ini` 按 `L_GatePreview` 前缀选用 `SunForgeGatePreviewMode`。如果点运行后跳到了手势测试，检查当前关卡的「世界设置 → 游戏模式覆盖」是否覆盖了这个选择。
 
 | 世界大纲分组 | 编辑方法 |
 | --- | --- |
@@ -12,9 +14,9 @@
 | 04 天空与云海 | 从大纲中选择天空或云海。远殿和群山画在天空曲面上，无法单独选中某座殿宇。天空、云海的几何与材质采样范围相互配合，改动后检查日轮遮挡和两侧云层。 |
 | 05 灯光与起点 | `PlayerStart` 标记玩家站位，朝世界 +X 看向大殿。保留它与门的相对距离，以便原地够到铜环。检查照明时同时看编辑器静帧与运行中的日出。 |
 
-**改动示例**　停止运行，在大纲中选中左近柱，调整 Y 轴位置，按 Ctrl+S 保存。重新运行，等门停稳后按空格。检查左近柱与石栏的间距是否随之改变、柱脚是否对齐。完成后提交 `L_GatePreview.umap` 以及改过的资源。正式包重新打包后也会使用这份摆放，不用在 `L_Opening` 再改一遍。
+**改动示例**　停止运行，在大纲中选中左近柱，调整 Y 轴位置，按 Ctrl+S 保存。重新运行，等门停稳后按空格。检查左近柱与石栏的间距是否随之改变、柱脚是否对齐。完成后提交 `L_GatePreview_WarmDawn.umap` 以及改过的资源。正式包重新打包后也会使用这份摆放，不用在 `L_Opening` 再改一遍。
 
-**新增或替换模型**　保留现有 Actor 标签和父子关系。门后静态网格的所有材质槽都接入 `Passage` 门洞遮罩时，开门过程中就能透过门洞看到它。若有材质槽未接入，整个 Actor 会等转场完成才显示，以免提前出现在真实房间里。需要同步日照的材质还要接入 `Dawn`。日常布景直接在 UE 保存，无需运行文末的重建脚本。
+**新增或替换模型**　保留现有 Actor 标签和父子关系。门后静态网格的所有材质槽都接入 `Passage` 门洞遮罩时，开门过程中就能透过门洞看到它。缺少遮罩的普通模型会等到转场完成才显示。带有 `GateColumn` 标签的实心龙柱单独检查包围盒，两眼都能从门洞看到完整柱身时才提前显示，由转动的门扇自然遮挡。门洞内为双眼和头部微动预留了 7 厘米余量。使用 `Dawn` 参数同步日照。现有龙柱沿用美术的 `GoldFill` 参数，开门时降低反光，日出时恢复原值，熄日时再压暗。日常布景直接在 UE 保存，无需运行文末的重建脚本。
 
 **排查位置**　两种桌面演示都可在启动参数里加 `-GateCheckLayout`。检查输出日志中的 `Gate layout source=preview` 或 `Gate layout source=opening`。搜索 `GateCheck` 可对照模型在原关卡中的位置、朝向和缩放。头显运行时整组景物会随玩家起始位置平移，为方便伸手叩门，整体比桌面近 7 厘米。
 
@@ -23,10 +25,10 @@
 | 应用 | 正式游戏 SunForge VR v0.1.18 | 独立演示 SunForge Gate v0.1.7 |
 | --- | --- | --- |
 | Android 包名 | `com.NinthLifeStudio.SunForgeVR` | `com.NinthLifeStudio.SunForgeGate` |
-| 入口 | `/Game/SunForgeVR/Maps/L_Opening` | `/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview` |
+| 入口 | `/Game/SunForgeVR/Maps/L_Opening` | `/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn` |
 | 打包 | `Tools/Build-Pico.ps1` 默认模式 | 同一脚本加 `-GatePreview` |
 | 音乐 | 片头第 7.80 秒播放《门外》，门出现时不重播 | 青铜门演出开始时播放《门外》 |
-| 引路人 | 不加载试音，门完全显形后停留 0.75 秒再靠近 | 保留三句试音，最后一句期间门靠近 |
+| 引路人 | 门显形后开始第一段语音和风沙字幕 | 与正式开场共用七段语音和字幕 |
 | 重播 | 无双手捏合重播 | 到达天宫后，张开双手再同时捏合约 1.5 秒重播 |
 
 正式版在「现实世界」题字消散后等 0.55 秒，继续使用当前房间透视与头部追踪，直接开始青铜门演出。期间保持 `L_Opening` 为主关卡，无需黑场。片头或透视失败时可回退到 `L_Startup`。两种模式均无需扫描房间。
@@ -39,29 +41,53 @@
 | --- | --- | --- |
 | 叩门声 | 约第 2.15、2.82、3.70 秒三声叩门 | 听见叩门时眼前仍是房间，最后一击后留 3 秒 |
 | 显形 | 第 6.70 秒开始扭动，约 4.5 秒显出正前方 3 米的门 | 检查门扇、铜环和门框的接缝，转头后门应留在原处 |
-| 显形后的停留 | 正式版约第 11.95 秒开始靠近。独立演示第 11.65 秒启动试音，约第 25.55 秒开始靠近 | 正式版无需等待引路人说完 |
+| 引路人 | 第 11.65 秒触发第一段，约第 18.20 秒说到「不过嘛」时门开始靠近，约第 23.20 秒说完「换你敲门啦」时停稳 | 在门停稳后多等几秒，确认叩门前不会提前播放日出段台词 |
 | 靠近 | 5 秒，门扇停在前方 70 厘米 | 环底在前方约 63 厘米、偏左 7 厘米、眼睛下方 29 厘米。头部向前探得太多时，门暂停靠近 |
 | 叩门 | 捏合后抬环，松手约 0.2 秒后敲响 | 远离铜环的手势无效，追踪丢失超过 0.55 秒取消抓取 |
 | 回响 | 敲响后持续 1.90 秒 | 从侧面看兽首和卷纹，金光应贴着浮雕起伏。观察凹槽、钉帽和门缝两侧的亮起顺序 |
 | 开门 | 开门 6 秒，开至 86 度 | 门楣和门轴落尘，响声随门运动，门外保留透视 |
-| 日出 | 开门后约 3.4 秒屋脊受光，约 4.1 秒露出日轮，18.6 秒升至高点 | 正对初升的太阳观察屋脊透光，再稍微偏头看渐隐的两道淡色光弧。日轮升至高点约 3 秒后熄灭，环境冷却 |
+| 日出 | 开门后约 3.4 秒屋脊受光，约 4.1 秒露出日轮，18.6 秒升至高点 | 正对初升的太阳观察屋脊透光，再稍微偏头看渐隐的两道淡色光弧。开门后第 23.25 秒开始熄日，第 25.80 秒环境冷却完成 |
 | 过门 | 停留 4.6 秒，约 4.8 秒展开到四周 | 镜头不前移，双眼均被虚拟空间覆盖后才关闭透视 |
+
+## 引路人白话台词
+
+剪映提供的开场四条录音按原语速剪成七段。第一条去掉「换你敲门啦」之后约 16.6 秒的静音。第二条在「好看吧」后留出约两秒给玩家看日出。第三条连续播放。第四条在换气处拆成三段，保留「我想再试一次」之后的停顿。
+
+第 01 段从门显形后开始。其余六段以玩家叩门后进入开门阶段为零点。表中时间是触发音频文件的时间，包含每段开头的短暂留白。门靠近时，邀约字幕随铜环的位置调整深度和高度，给手留出空间。开门后的字幕固定在世界坐标中，转头不会把字带走。
+
+| 资源编号 | 触发时间 | 录音台词 | 字幕 |
+| --- | --- | --- | --- |
+| 01 | 门演出第 11.65 秒 | 你好啊，地球人！我是你的引路人。今天来，是想请你帮个忙。不过嘛……你见过天宫的日出吗？来，换你敲门啦！ | 门前分句横排 |
+| 02 | 开门后 5.50 秒 | 好看吧？ | 石阶上方横排 |
+| 03 | 8.05 秒 | 要是人间也能看见，就好了。 | 日轮右侧两列竖排，先右后左 |
+| 04 | 12.50 秒 | 人间的太阳，早就熄了。我们在天宫开炉，想给他们铸一轮新的。你眼前的，就是头一炉。 | 三句横排，日轮保持明亮 |
+| 05 | 21.80 秒 | 可惜，光还没照到人间，它就烧尽了。 | 随语音分三次聚字，日轮逐渐熄灭 |
+| 06 | 25.82 秒 | 他们那儿的灯，已经好久没熄过了。可现在，连灯油都快用完了。我想再试一次。 | 暗场分句横排 |
+| 07 | 34.55 秒 | 你愿意和我一起，再铸一轮太阳吗？ | 画面中央两行横排，问句散尽后停留在场景中 |
+
+终章单独保留「你看，这一次，阳光照到人间了。谢谢你。」等玩家成功铸日时使用。开场不播放这段录音。
 
 ## 资源与透视
 
-两版共用 `SW_GateMusic`《门外》。远处三声叩门用 `SW_GateVisitor`，玩家放下铜环后另播近处的 `SW_GateKnock`。门靠近和开门分别使用 `SW_GateApproach` 与 `SW_GateRumble`。正式包包含共享关卡 `L_GatePreview`，不含 `SW_GateGuide` 试音和 `SW_Window`《窗边》。
+两版共用 `SW_GateMusic`《门外》。远处三声叩门用 `SW_GateVisitor`，玩家放下铜环后另播近处的 `SW_GateKnock`。门靠近和开门分别使用 `SW_GateApproach` 与 `SW_GateRumble`。两个包都使用 `L_GatePreview_WarmDawn`，不再打入旧试音 `SW_GateGuide` 和《窗边》`SW_Window`。
+
+**引路人语音与风沙字幕**　`Scenes/Reality/Audio/Guide/` 下的 `SW_Guide01` 至 `SW_Guide07` 与 `UI/Guide/` 下的 `Guide01.sfg` 至 `Guide07.sfg` 按编号配对。`Tools/Build-Pico.ps1` 检查这些文件，指定烘焙语音和 `UI/Materials/M_GuideSand`。正式包通过 `DefaultGame.ini` 递归收录 `UI/` 下的字幕数据，独立演示通过 `GatePreviewGame.ini` 单独收录 `UI/Guide/`。两者均通过 UFS 读取 `.sfg`。
 
 当前用 OpenXR 系统透视层显示房间。[PICO 透视文档](https://developer.picoxr.com/document/unreal-openxr/seethrough/)说明应用无法直接访问透视图像。显形时，`GateFold` 只扭动 `GateVeil` 空气层的采样坐标，`GateArrival` 控制青铜表面的显现范围。门板、浮雕和门框在显形及叩响时始终保持刚性。真实房间保持原样。头显上需要复核明亮墙面前的轮廓可见度、双眼舒适度与开门时的性能。
 
 ## 如何复查
 
-**正式流程。** Windows 开发版运行 `/Game/SunForgeVR/Maps/L_Opening`，使用 `-game -NoHMD -FeatureLevelES31 -PreviewReality -GateAuto` 自动演示。检查片头只触发一次配乐，地点题字结束后进入青铜门演出，门在显形后短暂停留便靠近。桌面黑色区域对应头显的透视背景。透视、世界锁定、手势与双眼遮挡需在头显确认。
+**正式流程。** Windows 开发版运行 `/Game/SunForgeVR/Maps/L_Opening`，使用 `-game -NoHMD -FeatureLevelES31 -PreviewReality -GateAuto` 自动演示。检查片头只触发一次配乐，地点题字结束后进入青铜门演出，门显形后听到引路人介绍自己。桌面黑色区域对应头显的透视背景。透视、世界锁定、手势与双眼遮挡需在头显确认。
 
-**独立演示。** 在 UE 中运行 `L_GatePreview`，等门停稳后按空格模拟提环和松开。按 R 从头开始。桌面预览入口可加 `-game -NoHMD -FeatureLevelES31`。加 `-GateAuto` 自动演示一次。加 `-GateProof` 依次模拟远处捏合、近处抓环、追踪丢失、重新抓环及松开。两种测试参数单独使用。检查日志在第一次 lift 之后返回 reach，第二次 lift 之后才出现 drop 和 knock。
+**独立演示。** 在 UE 中运行 `L_GatePreview_WarmDawn`，等门停稳后按空格模拟提环和松开。若在门靠近前按空格，会跳过介绍。也可等几秒再敲，确认「你瞧」在门扇开始转动后才出现。日轮熄灭后检查最后一句是否横排居中、风沙是否散尽。按 R 从头开始。桌面预览入口可加 `-game -NoHMD -FeatureLevelES31`。加 `-GateAuto` 自动演示一次。加 `-GateProof` 依次模拟远处捏合、近处抓环、追踪丢失、重新抓环及松开。两种测试参数单独使用。检查日志在第一次 lift 之后返回 reach，第二次 lift 之后才出现 drop 和 knock。
 
 用编辑器启动独立桌面游戏时，可组合使用 `-game -NoHMD -FeatureLevelES31 -GateAuto -GateReel`。程序从提环开始将 324 帧画面输出至 `Saved/GateReel/`，同名文件会被覆盖。演出按每秒 24 帧推进，不能据此估算头显帧率。该功能只读取桌面预览窗口。
 
-再加 `-GateInspect` 时，从预览音乐起点开始录制，提环后继续录 677 帧，依次检查叩门、门扇、落尘、日出与熄灭。桌面没有头显透视，未显形的部分会显示黑底。可另加 `-GateLook`，在太阳刚露出时将桌面预览视角向右偏转 10 度再回正，便于检查眩光是否随视角渐隐。此参数只对编辑器中的桌面录制生效。以日志中的 `Gate reel finished` 确认总帧数和提环帧。1280 × 1080 的桌面预览可加 `-ExecCmds="FOV 118"` 来看全门框。需要检查细节时，加 `-GateDetails` 单独把十四张近景和正视图（含整柱、侧脸与正脸）写入 `Saved/GateDetails/`，该模式使用自己的镜头视角，不传 FOV 命令。后台渲染可组合 `-RenderOffscreen -GateExitOnFinish`，导出最后一帧后退出。以上镜头只用于编辑器桌面检查。真机测试时，开门后稍微侧头，观察铜环和门板外侧的遮挡。透视结束后再低头看日纹石台，无需向前走。
+**检查完整台词。** 在 `-GateAuto -GateReel` 的基础上加 `-GateDialogue`，程序会从预览音乐起点录到最后一句散尽，输出图片序列到 `Saved/GateDialogue/`。图片序列不带声音，试听请直接运行关卡。日志中的 `Gate guide line=1` 至 `line=7` 对应七段语音，检查 `audio=1 subtitles=1`。按上表核对开门后的六次入点。留意「要是人间也能看见」「就好了」两列竖排字是否避开日轮。说到「头一炉」时太阳仍亮着，直到「它就烧尽了」才熄灭。最后一句在中央横排。
+
+**复核混音**　在带声音的独立桌面演示中单独使用 `-game -NoHMD -GateAuto -GateMix`，不要同时加 `-GateReel` 或 `-NoSound`。自动演示到末句字幕散尽后，UE 会将本次游戏的总混音写入 `Saved/BouncedWavFiles/GuideReview/GateMix.wav`。在后台运行时可用 `-ExecCmds="au.DisableAppVolume 1"` 避免失焦静音。
+
+只需检查到日轮熄灭时，用 `-GateInspect` 替换 `-GateDialogue`。桌面没有头显透视，未显形的部分会显示黑底。可另加 `-GateLook`，在太阳刚露出时将桌面预览视角向右偏转 10 度再回正，便于检查眩光是否随视角渐隐。此参数只对编辑器中的桌面录制生效。以日志中的 `Gate reel finished` 确认总帧数和提环帧。1280 × 1080 的桌面预览可加 `-ExecCmds="FOV 118"` 来看全门框。需要检查细节时，加 `-GateDetails` 单独把十四张近景和正视图（含整柱、侧脸与正脸）写入 `Saved/GateDetails/`，该模式使用自己的镜头视角，不传 FOV 命令。后台渲染可组合 `-RenderOffscreen -GateExitOnFinish`，导出最后一帧后退出。以上镜头只用于编辑器桌面检查。真机测试时，开门后稍微侧头，观察铜环和门板外侧的遮挡。透视结束后再低头看日纹石台，无需向前走。
 
 ## 门与门后景观
 
@@ -77,9 +103,9 @@
 
 ### 建筑受光
 
-`GateSolar.ush` 按 `T_GateZenith` 的纹理坐标分别计算上檐顶边、檐下斜边和下檐瓦面，配合原画的颜色遮罩保留翘角之间的透光缺口。`GateHighCloud.ush` 按左右偏殿各自的脊线计算侧光，朝日一侧更亮。换远景原画时要重新标定这些位置。整柱的柱头和盘龙使用 `GateDragonColumn.ush` 里的几何法线、视线和日光方向，开门后先检查檐角透光，再看柱顶内侧的反光和背阴处的层次。
+`GateSolar.ush` 按 `T_GateZenith` 的纹理坐标分别计算上檐顶边、檐下斜边和下檐瓦面，配合原画的颜色遮罩保留翘角之间的透光缺口。`GateHighCloud.ush` 按左右偏殿各自的脊线计算侧光，朝日一侧更亮。换远景原画时要重新标定这些位置。旧版 Tripo 整柱用 `GateDragonColumn.ush` 计算受光。暖霞版使用 `XuanLuZhuRi/P2/DragonPillar/M_XLR_GatePillar`，开门后先检查檐角透光，再看柱顶内侧的反光和背阴处的层次。
 
-正式版 v0.1.18 从开门起向铜门、铜环、门框、台阶、龙柱、天空和云雾同步传递 `Dawn`。日轮位置沿用 `GateSunAxis.ush`。场景用门槛为局部原点，沿 +X 通向大殿，单位为厘米。`GateSunlight.ush` 根据檐脊高度、日轮视半径和受光点的位置近似计算可见日面比例。柱顶和龙角先受光，低处渐亮。配套的 `GateBronzeLight.ush` 计算门上青铜受光及间接反射。门仍在房间中显形和叩响时保持原照明。重播会清零门面日光。
+从开门起，程序向铜门、铜环、门框以及支持门洞遮罩的场景材质同步传递 `Dawn`。日轮位置沿用 `GateSunAxis.ush`。场景用门槛为局部原点，沿 +X 通向大殿，单位为厘米。`GateSunlight.ush` 根据檐脊高度、日轮视半径和受光点的位置近似计算可见日面比例。柱顶和龙角先受光，低处渐亮。配套的 `GateBronzeLight.ush` 计算门上青铜受光及间接反射。门仍在房间中显形和叩响时保持原照明。重播会清零门面日光。
 
 `GateMasonry.ush` 使用世界空间法线和当前眼睛的观察方向计算日照与反射。`SunForgeGateSteps.cpp` 在生成台阶时把下一阶前沿的相对距离和高度写入 UV2，`GateTerrace.inl` 为平行栏杆写入前方望柱的相对距离和高度。随着太阳升高，踏面和扶手亮区扩展，立面与凹槽保留阴影。此方案近似重要遮挡，未为每件装饰单独生成实时投影。调整台阶轮廓后检查 UV2。调整大殿位置时需校对光照中的屋脊参数和远景纹理的飞檐坐标。
 
@@ -89,7 +115,7 @@
 
 `SM_GateFrame` 是由 `GateFrame.inl` 中的几何烘焙得到的静态网格。门槛、门轴座、门柱和门楣一起靠近玩家，停稳后只有门扇绕轴旋转。以门中线为基准，左右门轴位于 X = −6.5、Y = ±118.8 厘米。门扇开至 86 度时，外侧边角到中线约 139.45 厘米。柱脚背侧从 141.5 厘米处转折，给门扇留出余量。门楣的金乌铜座和两侧羽翼都有实际厚度，金乌与云雷纹的细刻用 `M_GateFrame` 读取 `T_GateChasing` 中的坡度、金属覆盖和凹槽遮蔽。
 
-石阶、盘龙柱、青铜门、落脚台、桥腹和殿前台地使用三维几何体。`GateTerrace.inl` 的倒角石望柱与石栏相接，盘龙柱与下挂的八角石座共用柱脚原点。殿前台地延伸至门后约 34.5 米处。远殿和群山仍采用绘制的远景，分别投在不同距离的曲面上。日轮保留赤色边缘和气流，已去除盘面裂痕。目前演出止于日轮熄灭，尚未接入下一关玩法。
+石阶、盘龙柱、青铜门、落脚台、桥腹和殿前台地使用三维几何体。`GateTerrace.inl` 的倒角石望柱与石栏相接，盘龙柱与下挂的八角石座共用柱脚原点。殿前台地延伸至门后约 34.5 米处。远殿和群山仍采用绘制的远景，分别投在不同距离的曲面上。日轮保留赤色边缘和气流，已去除盘面裂痕。目前演出止于日轮熄灭后引路人的请求，尚未接入下一关玩法。
 
 以门的模型原点为基准，正 X 指向天宫。门扇朝天宫一侧开启，最远扫到约 114 厘米。门槛到 126 厘米处保持平坦。两侧云海各有一个连续的采样范围，X 从 178 到 2580 厘米，离中线至少 148 厘米。上缘随桥面升高，Z = 0.05 X − 9 厘米。云海和门缝薄雾都读取每只眼睛的场景深度，剔除门、石栏与柱座背后的采样，远处低角度看云时逐渐过渡到天际。调整云区时须同步修改 `MakeMist` 和 `GateCloud.ush` 的边界。门口低雾单独使用 `M_GateSpill`，根据两扇门的转角限制可通过的宽度，再随气流向外扩散。门关闭、重播或雾散尽时关闭这部分绘制。这里采用几何边界约束，没有实时求解流体碰撞。
 
@@ -110,15 +136,19 @@
 
 ## 重建资源
 
+语音和字幕可单独更新。将 48 kHz 单声道 16 位 WAV 放入工程旁的 `ArtDelivery/Scenes/Reality/Audio/Guide/`，按 `SW_Guide01.wav` 至 `SW_Guide07.wav` 命名。在 UE 中运行 `Tools/Reality/ImportGateGuide.py` 导入语音并更新字幕材质。修改 `Tools/Reality/GateGuideSand.js` 的字幕后，在工程根目录运行 `node Tools/Reality/BakeGateGuide.cjs` 重新生成七份 `.sfg`，需要 Playwright、Chrome 和可用的中文字体。每段字幕从同号音频的第 0 秒开始计时。调整段内断句时，在 GateGuideSand.js 中修改对应的 rows 和 duration。调整整段入点时，在 SunForgeGuide.cpp 中更新 Cues，确保下一段开始前语音和字幕均已结束。桌面录制的截止时间由 SunForgeGatePreview.cpp 中的 DialogueReviewSeconds 控制。
+
 门和材质位于 `Scenes/Reality/Art`。已导入的资源可以直接打包。以下脚本位于 `Tools/Reality/`，美术源文件位于工程旁的 `ArtDelivery/Scenes/Reality/`。
 
 1. 在项目根目录运行 `node Tools/Reality/BakeGateChasing.cjs`，从已有的 `SunSeal.r8` 和 `Thunder.r8` 生成 `T_GateChasing.tga`。用带 NumPy 的 Python 运行 `BakeGateFields.py` 生成云体切片和扰动数据，运行 `BakeGateEcho.py` 从两扇门的 FBX 计算回响数据。
 2. 在 UE 中运行 `BakeGateMedia.py` 生成体积纹理，然后运行 `BakeGatePassage.py` 生成门、云层、天空与石材的材质。修改 `Gate*.ush` 后需要重新运行材质脚本。更新同名源文件时，先在内容浏览器中重新导入已存在的纹理。
-3. 首次建图或从旧版仅含门的关卡迁移时，先确保音效和下文的 Tripo 整柱已导入。音效可用 `ImportGateAudio.py` 导入。编译 Win64 编辑器模块后，在 UE 中运行 `BakeGatePreview.py`，将门框、石阶、门前石台、殿前庭、柱脚、天空和云海烘焙为静态网格，创建 `MI_GateLook_*` 材质实例并布置 `L_GatePreview`。门蓝图已有 `GateSceneAuthored` 标签时，脚本只检查关卡，保留已保存的布局。
+3. 下述迁移只针对原版 `L_GatePreview`，暖霞版保留美术手工布景。首次建图或从旧版仅含门的关卡迁移时，先确保音效和下文的 Tripo 整柱已导入。音效可用 `ImportGateAudio.py` 导入。编译 Win64 编辑器模块后，在 UE 中运行 `BakeGatePreview.py`，将门框、石阶、门前石台、殿前庭、柱脚、天空和云海烘焙为静态网格，创建 `MI_GateLook_*` 材质实例并布置 `L_GatePreview`。门蓝图已有 `GateSceneAuthored` 标签时，脚本只检查关卡，保留已保存的布局。
 
-### 重建 Tripo 整柱
+### 重建 Tripo 整柱（历史资产）
 
-游戏使用 `Art/Meshes/SM_GateDragonColumn` 和 `SM_GateDragonColumn_Far`。近、远两排各自共用一份资产，左右镜像。两排均以柱脚中心为原点，高约 363 厘米，龙头朝向阶梯内侧。每根柱子下挂一件 `SM_GatePlinth`。替换网格时核对轴向和原点，保留父子关系及右侧镜像。
+当前暖霞版近、远排分别使用 `Content/XuanLuZhuRi/P2/DragonPillar/` 下的 `SM_DragonPillar_GateNear` 和 `SM_DragonPillar_GateFar`。以下脚本只重建旧版资产。
+
+旧版使用 `Art/Meshes/SM_GateDragonColumn` 和 `SM_GateDragonColumn_Far`。近、远两排各自共用一份资产，左右镜像。两排均以柱脚中心为原点，高约 363 厘米，龙头朝向阶梯内侧。每根柱子下挂一件 `SM_GatePlinth`。替换网格时核对轴向和原点，保留父子关系及右侧镜像。
 
 1. 源文件在工程同级的 `ArtDelivery/Scenes/Reality/Art/Source/GateColumn_Tripo_01/DragonColumn.glb`，含 1,996,666 个三角面和三张 4K 贴图。保留这份原件即可离线重建，不需要再次调用付费接口。
 2. 从项目根目录运行 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P Tools/Reality/PrepareGateColumn.py -- geometry unwrap bake export`。用 Blender 5.2 执行，将原件的底座对齐到柱心，焊接接缝，以 3.4 毫米体素重建表面，减面后展开 UV，再从原件投射底色、法线和表面参数。中间文件保留在 `Saved/ArtPreview/Tripo18/`。同级交付目录中的 `DragonColumn-Game.blend`、两份 FBX 和三张 PNG 会被覆盖，手工编辑前另存副本。
@@ -127,7 +157,7 @@
 
 ### 重建旧版盘龙（历史资产）
 
-旧版用 `Art/Meshes/SM_GateDragon` 和 `SM_GateDragon_Far`，均以柱基中心为原点，厘米制。局部 +X 指向石阶，+Y 指向玩家，+Z 向上。近、远两排按柱位固定选用各自网格，转头不会切换模型。龙角、鬃毛、卷须、上下颌、鳞片和趾爪是实体几何。当前关卡使用上文的整柱，旧版盘龙仅供历史版本复查。
+旧版用 `Art/Meshes/SM_GateDragon` 和 `SM_GateDragon_Far`，均以柱基中心为原点，厘米制。局部 +X 指向石阶，+Y 指向玩家，+Z 向上。近、远两排按柱位固定选用各自网格，转头不会切换模型。龙角、鬃毛、卷须、上下颌、鳞片和趾爪是实体几何。这套盘龙仅供历史版本复查。
 
 1. 使用 Blender 5.2 运行 `blender --background --factory-startup --python-exit-code 1 --python Tools/Reality/SculptGateDragon.py`。脚本在项目同级的 `ArtDelivery/Scenes/Reality/Art/Source/GateDragon_01/` 生成 Blender 母版，在 `Art/Models/` 生成两份 FBX。重新生成会替换同名文件，手工精修前请另存母版。
 2. 用 UE 的 `-run=pythonscript` 运行 `Tools/Reality/ImportGateDragon.py`，导入两份网格，检查顶点色、三组 UV、碰撞、材质槽和构建设置。

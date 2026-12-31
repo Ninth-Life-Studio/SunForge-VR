@@ -23,9 +23,9 @@ Content/SunForgeVR/
 ├── Scenes/
 │   ├── Reality/
 │   │   ├── Art/                          BP_Reality_Gate_01、门与门后景观资源
-│   │   ├── Audio/                        SW_GateMusic、SW_UI_Glow、SW_UI_Cinders、门与铜环音效
-│   │   ├── Maps/                         L_GatePreview.umap（编辑器默认打开，正式开场和独立预览共用）
-│   │   ├── UI/                           Location.sfr
+│   │   ├── Audio/                        SW_GateMusic、SW_UI_Glow、SW_UI_Cinders、门与铜环音效、Guide/ 引路人语音
+│   │   ├── Maps/                         L_GatePreview_WarmDawn.umap（编辑器默认打开，正式开场和独立预览共用）
+│   │   ├── UI/                           Location.sfr、Guide/ 风沙字幕、Materials/M_GuideSand
 │   │   └── VFX/                          SunSeal.r8、Thunder.r8（仅旧版桌面预览）
 │   ├── Forge/
 │   │   ├── Maps/                         铸日台专属关卡（如有）
@@ -62,7 +62,7 @@ Content/SunForgeVR/
 
 ## 美术交付和后续调整
 
-**青铜门及门后日出场景**统一在 `Scenes/Reality/Maps/L_GatePreview` 中摆放。关卡引用 `Scenes/Reality/Art/` 下的门蓝图、静态网格和材质实例。在世界大纲中调整模型位置、旋转、缩放或灯光，保存关卡后，下一次运行即使用新布局。提交关卡和改过的资源，无需在开场关卡重新摆放。详细步骤见[编辑门后场景](Opening/GatePreview.md#编辑门后场景)。
+**青铜门及门后日出场景**统一在 `Scenes/Reality/Maps/L_GatePreview_WarmDawn` 中摆放。`L_GatePreview` 保留作对照。暖霞版引用 `Scenes/Reality/Art/` 下的门蓝图和 `Art/WarmClouds/` 材质，并沿用美术交付的 `Content/XuanLuZhuRi/` 天空和盘龙柱资源。在世界大纲中调整模型位置、旋转、缩放或灯光，保存关卡后，下一次运行即使用新布局。提交关卡和改过的资源，无需在开场关卡重新摆放。详细步骤见[编辑门后场景](Opening/GatePreview.md#编辑门后场景)。
 
 美术源文件在工程外的交付目录按相同地点命名，记录版本和对应的 UE 资源路径。例如同一根柱子从交付到使用会有三个位置。
 
@@ -78,10 +78,10 @@ Content/SunForgeVR/
 
 ## 片头与启动流程
 
-SunForge VR v0.1.18 在片名消散时播放 `SW_GateMusic`《门外》。「现实世界」题字和两声空间音效使用开场出生点沿世界 +X 方向 2.5 米处的固定位置。正式开场预加载 `L_GatePreview`，在题字消散后保留透视，按演出时序显现青铜门。门扇与铜环来自 `Art/BP_Reality_Gate_01`，`Source/SunForgeVR/Reality/` 控制叩门、开门、日出和转场。修改材质和检查开门时序时参阅[青铜门文档](Opening/GatePreview.md)。
+SunForge VR v0.1.18 在片名消散时播放 `SW_GateMusic`《门外》。「现实世界」题字和两声空间音效使用开场出生点沿世界 +X 方向 2.5 米处的固定位置。正式开场预加载 `L_GatePreview_WarmDawn`，在题字消散后保留透视，按演出时序显现青铜门。门扇与铜环来自 `Art/BP_Reality_Gate_01`，`Source/SunForgeVR/Reality/` 控制叩门、开门、日出和转场。修改材质和检查开门时序时参阅[青铜门文档](Opening/GatePreview.md)。
 
-正式游戏和独立预览共用 `SW_GateVisitor`（远处三声叩门）、`SW_GateApproach`（门靠近）、`SW_GateKnock`（铜环落下）和 `SW_GateRumble`（开门）。引路人试音 `SW_GateGuide` 仅打入 SunForge Gate v0.1.7。`SW_Window`《窗边》保留在源工程中，正式包不使用。金流仍只供独立预览，正式开场不请求空间扫描，也不播放旧版日印和云雷纹。
+正式游戏和独立预览共用 `SW_GateVisitor`（远处三声叩门）、`SW_GateApproach`（门靠近）、`SW_GateKnock`（铜环落下）和 `SW_GateRumble`（开门）。两种入口共用 `Audio/Guide/SW_Guide01` 至 `SW_Guide07`，字幕数据 `UI/Guide/Guide01.sfg` 至 `Guide07.sfg` 按编号与语音配对，使用 `UI/Materials/M_GuideSand` 显示。`SW_Window`《窗边》保留在源工程中，正式包不使用。金流仍只供独立预览，正式开场不请求空间扫描，也不播放旧版日印和云雷纹。
 
-[启动配置](../Config/DefaultEngine.ini)将游戏入口设为 `/Game/SunForgeVR/Maps/L_Opening`，编辑器默认打开 `/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview`。手势测试关卡 `/Game/SunForgeVR/Maps/L_Startup` 也用于片头或透视失败时回退。正式游戏的[打包设置](../Config/DefaultGame.ini)和[打包脚本](../Tools/Build-Pico.ps1)需包含这三个关卡。
+[启动配置](../Config/DefaultEngine.ini)将游戏入口设为 `/Game/SunForgeVR/Maps/L_Opening`，编辑器默认打开 `/Game/SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn`。手势测试关卡 `/Game/SunForgeVR/Maps/L_Startup` 也用于片头或透视失败时回退。正式游戏的[打包设置](../Config/DefaultGame.ini)和[打包脚本](../Tools/Build-Pico.ps1)需包含这三个关卡。
 
 片头材质位于 `Content/SunForgeVR/Shared/UI/Opening/M_OpeningScreen.uasset`。视频采用 UE 的电影目录，运行时只读取 [Content/Movies/SunForgeVR/Opening.mp4](../Content/Movies/SunForgeVR/Opening.mp4)。三人署名版采用 [v03 导出脚本](Opening/v03/Motion/export-game.cjs) 合成游戏片头，保留标志音效，配乐由 UE 单独播放。审片稿和源文件留在 `Docs/Opening/`。
