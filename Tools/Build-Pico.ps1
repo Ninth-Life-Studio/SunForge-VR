@@ -34,16 +34,20 @@ $cookOptions = @()
 $mainGame = !($MeshPreview -or $GoldPreview -or $GatePreview)
 if ($mainGame -or $GatePreview) {
     # Both entry points use the actual art map and its hard references.
-    # Only the standalone preview loads the guide audition.
+    # Guide assets are loaded by path. The caption data ships as UFS in both builds.
     $gateMap = 'SunForgeVR/Scenes/Reality/Maps/L_GatePreview_WarmDawn'
     $requiredFiles += "$projectDir/Content/$gateMap.umap"
     $gateAssets = @(
         'Art/Materials/M_GateEmber','Art/Materials/M_GateSpill',
         'Art/Materials/M_GateDust','Art/Materials/M_GateVeil',
         'Audio/SW_GateApproach','Audio/SW_GateKnock','Audio/SW_GateRumble',
-        'Audio/SW_GateVisitor','Audio/SW_GateMusic'
+        'Audio/SW_GateVisitor','Audio/SW_GateMusic','UI/Materials/M_GuideSand'
     )
-    if ($GatePreview) { $gateAssets += 'Audio/SW_GateGuide' }
+    foreach ($index in 1..7) {
+        $name = 'Guide{0:D2}' -f $index
+        $gateAssets += "Audio/Guide/SW_$name"
+        $requiredFiles += "$projectDir/Content/SunForgeVR/Scenes/Reality/UI/Guide/$name.sfg"
+    }
     $gatePackages = foreach ($item in $gateAssets) {
         $asset = "SunForgeVR/Scenes/Reality/$item"
         $requiredFiles += "$projectDir/Content/$asset.uasset"

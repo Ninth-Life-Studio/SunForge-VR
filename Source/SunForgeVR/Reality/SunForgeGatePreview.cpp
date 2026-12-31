@@ -1,4 +1,5 @@
 #include "SunForgeGatePreview.h"
+#include "SunForgeGuide.h"
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/AudioComponent.h"
@@ -20,6 +21,7 @@
 #include "Sound/SoundWave.h"
 #if WITH_EDITOR
 #include "Kismet/KismetSystemLibrary.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "UnrealClient.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
@@ -37,14 +39,23 @@ namespace GatePassage
     constexpr float FoldDuration = 4.5f;
     constexpr float GuideStart = FoldStart+FoldDuration+.45f;
     constexpr float TravelSeconds = 5.f;
+    // Move under the invitation so the ring arrives on the last syllable.
+    constexpr float TravelStart = GuideStart+6.55f;
     constexpr float OpeningSeconds = 6.f;
     constexpr float CrossingSeconds = 4.8f;
+    constexpr float ThresholdSeconds = 4.6f;
+#if WITH_EDITOR
+    // Allow the last request to clear, including the outgoing sand.
+    constexpr float DialogueReviewSeconds = 40.f;
+#endif
     // The sky and the light on the bridge share one clock, including
     // the part of the ascent that continues after passthrough closes.
     constexpr float SunriseDelay = 1.6f;
     constexpr float SunriseSeconds = 17.f;
-    constexpr float SunsetStart = SunriseDelay+SunriseSeconds+3.f;
-    constexpr float ExtinguishSeconds = 1.8f;
+    // Keep the first sun intact through the reveal in SW_Guide04.
+    // The cooling front reaches the core on the last words of SW_Guide05.
+    constexpr float SunsetStart = 23.25f;
+    constexpr float ExtinguishSeconds = 2.55f;
     constexpr float SkyEnd = SunsetStart+ExtinguishSeconds;
     // Resting grip: centre of the burnished lower arc, measured in ring space (cm).
     const FVector GripOffset(0.,-7.134,-23.334);
@@ -254,6 +265,8 @@ ASunForgeGatePawn::ASunForgeGatePawn()
     Camera->bLockToHmd = true;
     Camera->bUsePawnControlRotation = false;
     Camera->FieldOfView = 98.f;
+    Guide=CreateDefaultSubobject<USunForgeGuide>(TEXT("GateGuide"));
+    Guide->SetupAttachment(GetRootComponent());
     Sparks=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Embers"));
     DoorMist=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("SillMist"));
     Dust=CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("LintelDust"));
@@ -295,11 +308,12 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
         FParse::Param(FCommandLine::Get(),TEXT("GateReel")))
     {
         ReelFrame=0;
-        bInspect=FParse::Param(FCommandLine::Get(),TEXT("GateInspect"));
+        bDialogue=FParse::Param(FCommandLine::Get(),TEXT("GateDialogue"));
+        bInspect=bDialogue || FParse::Param(FCommandLine::Get(),TEXT("GateInspect"));
         bDetails=bInspect && FParse::Param(FCommandLine::Get(),TEXT("GateDetails"));
         bSunStudy=bInspect && !bDetails && FParse::Param(FCommandLine::Get(),TEXT("GateSunStudy"));
         IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir()/
-            (bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))),true);
+            (bDialogue ? TEXT("GateDialogue") : bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))),true);
     }
 #endif
     bAuto = !bHeadset && FParse::Param(FCommandLine::Get(),TEXT("GateAuto"));
@@ -328,11 +342,8 @@ bool ASunForgeGatePawn::PrepareGate(bool bPreview)
     Strike=Audio(TEXT("SW_GateKnock"));
     Swing=Audio(TEXT("SW_GateRumble"));
     Visitor=Audio(TEXT("SW_GateVisitor"));
-    if (bStandalone)
-    {
-        Music=Audio(TEXT("SW_GateMusic"));
-        Guide=Audio(TEXT("SW_GateGuide"));
-    }
+    if (bStandalone) Music=Audio(TEXT("SW_GateMusic"));
+    Guide->Prepare();
     Attenuation=NewObject<USoundAttenuation>(this);
     auto& Style=Attenuation->Attenuation;
     Style.bSpatialize=true;
@@ -454,7 +465,7 @@ void ASunForgeGatePawn::Enter(EStage Next)
         Hover=LiftAngle=LostTime=ReplayHold=ApproachTime=0.f;
         OpenTime=0.f;
         if (IsValid(ScorePlaying)) ScorePlaying->Stop();
-        if (IsValid(GuidePlaying)) GuidePlaying->Stop();
+        Guide->ResetGuide();
         bVisitorPlayed=bGuidePlayed=false;
         Veil->SetVisibility(false);
         Dust->SetVisibility(false);
@@ -483,6 +494,12 @@ void ASunForgeGatePawn::Enter(EStage Next)
         for (UMaterialInstanceDynamic* Part : {DoorMat.Get(),RightMat.Get(),RingMat.Get(),FrameMat.Get()})
             Part->SetVectorParameterValue(TEXT("Arrival"),XYZ(Veil->GetComponentLocation()));
         SetArrival(0.f);
+#if WITH_EDITOR
+        // Capture only the game mixer in a separate real-time desktop run.
+        bRecordMix=bStandalone && bAuto && ReelFrame<0 && !bHeadset &&
+            FParse::Param(FCommandLine::Get(),TEXT("NoHMD")) && FParse::Param(FCommandLine::Get(),TEXT("GateMix"));
+        if (bRecordMix) UAudioMixerBlueprintLibrary::StartRecordingOutput(this,TravelStart+TravelSeconds+DialogueReviewSeconds+10.f);
+#endif
         if (Music) ScorePlaying=UGameplayStatics::SpawnSound2D(this,Music,.34f);
         break;
     case EStage::Approach:
@@ -531,8 +548,12 @@ void ASunForgeGatePawn::Enter(EStage Next)
     }
     case EStage::Open:
         Log("open");
+#if WITH_EDITOR
+        if (bDialogue) UE_LOG(LogTemp,Display,TEXT("Gate dialogue open at frame %d"),ReelFrame);
+#endif
         SetSceneryVisible(true,true);
-        Sound(Swing,.74f,NearGate+FVector(0.,0.,143.));
+        Guide->Open(Anchor,Attenuation);
+        Sound(Swing,.32f,NearGate+FVector(0.,0.,143.));
         break;
     case EStage::Threshold:
         PoseDoors(86.f);
@@ -742,7 +763,6 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
             if (Stage==EStage::Lift && ReelLift<0) ReelLift=ReelFrame;
             const int32 Offset=ReelLift<0 ? -1 : ReelFrame-ReelLift;
             const auto Pan=[&](float Start,float End) { return Ease((Offset-Start)/(End-Start)); };
-            const float TravelStart=Guide ? GuideStart+13.9f : FoldStart+FoldDuration+.75f;
             const double Wide=1.-Ease((ReelFrame-TravelStart*24.f)/102.f);
             const double Dip=Pan(-1,14)-Pan(41,79);
             const double Lean=Pan(81,110)-Pan(113,145);
@@ -801,12 +821,12 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
         if(bCapture && (!bSunStudy || (ReelLift>=0 && ReelFrame-ReelLift>=150)))
         {
             const FString FramePath=FPaths::ProjectSavedDir()/
-                (bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))/
+                (bDialogue ? TEXT("GateDialogue") : bDetails ? TEXT("GateDetails") : bSunStudy ? TEXT("GateSunStudy") : TEXT("GateReel"))/
                 FString::Printf(TEXT("SunForge-%04d.png"),ReelFrame);
             FScreenshotRequest::RequestScreenshot(FramePath,false,false,false,FIntRect(),true);
         }
         ++ReelFrame;
-        constexpr int32 InspectFrames=65+int32((SkyEnd+2.1f)*24.f+.5f);
+        const int32 InspectFrames=65+int32((bDialogue ? DialogueReviewSeconds : SkyEnd+2.1f)*24.f+.5f);
         if (bInspect ? (ReelLift>=0 && ReelFrame>=ReelLift+InspectFrames) : ReelFrame>=324)
         {
             UE_LOG(LogTemp,Display,TEXT("Gate reel finished frames=%d lift=%d"),ReelFrame,ReelLift);
@@ -832,9 +852,18 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
         SampleTime=0.f;
         Samples=0;
     }
-    if (Stage!=EStage::Heaven && Status!=SunForgeXR::EStatus::Presenting) return;
+    if (Stage!=EStage::Heaven && Status!=SunForgeXR::EStatus::Presenting)
+    {
+        Guide->PauseVoice(true);
+        return;
+    }
 #endif
-    if (bHeadset && !UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition()) return;
+    if (bHeadset && !UHeadMountedDisplayFunctionLibrary::HasValidTrackingPosition())
+    {
+        Guide->PauseVoice(true);
+        return;
+    }
+    Guide->Advance(Dt);
     Clock+=Dt;
     Age+=Dt;
     if(Stage>=EStage::Open) OpenTime=FMath::Min(OpenTime+Dt,SkyEnd+.1f);
@@ -855,16 +884,17 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
         }
         if (Age>FoldStart && Age<FoldStart+FoldDuration+.06f)
             SetArrival(FMath::Min(1.f,(Age-FoldStart)/FoldDuration));
-        if (Guide && !bGuidePlayed && Age>=GuideStart)
+        if (!bGuidePlayed && Age>=GuideStart)
         {
             bGuidePlayed=true;
-            GuidePlaying=UGameplayStatics::SpawnSoundAtLocation(this,Guide,FarGate+FVector(0.,0.,182.),
-                FRotator::ZeroRotator,.94f,1.f,0.f,Attenuation);
+            Guide->Introduce(Anchor,Attenuation);
             Log("guide");
         }
-        // Only the voiced audition has a narration hold.
-        if (Age >= (Guide ? GuideStart+13.9f : FoldStart+FoldDuration+.75f) || bSpace)
+        if (Age>=TravelStart || bSpace)
+        {
+            if (bSpace && Age<TravelStart) Guide->ResetGuide();
             Enter(EStage::Approach);
+        }
         break;
     case EStage::Approach:
     {
@@ -877,6 +907,7 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
             ApproachTime=T;
             MoveGate(Next);
         }
+        Guide->KeepClearOfRing(RingPoint());
         if (ApproachTime>=TravelSeconds) Enter(EStage::Offer);
         break;
     }
@@ -910,7 +941,7 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
     }
     case EStage::Threshold:
         ShowPassage(0.f,0.f);
-        if (Age>=4.6f || bSpace) Enter(EStage::Cross);
+        if (Age>=ThresholdSeconds || bSpace) Enter(EStage::Cross);
         break;
     case EStage::Cross:
     {
@@ -924,6 +955,14 @@ void ASunForgeGatePawn::Tick(float DeltaSeconds)
 #if PLATFORM_ANDROID
         if (Age>=.35f && Status==SunForgeXR::EStatus::Presenting)
             SunForgeXR::Request(SunForgeXR::ERequest::Off);
+#endif
+#if WITH_EDITOR
+        if (bRecordMix && Age+OpeningSeconds+ThresholdSeconds+CrossingSeconds>DialogueReviewSeconds)
+        {
+            UAudioMixerBlueprintLibrary::StopRecordingOutput(this,EAudioRecordingExportType::WavFile,
+                TEXT("GateMix"),TEXT("GuideReview"));
+            bRecordMix=false;
+        }
 #endif
         if (!bStandalone) return;
         if (bHeadset)
@@ -953,7 +992,7 @@ void ASunForgeGatePawn::EndPlay(const EEndPlayReason::Type Reason)
     SunForgeXR::Request(SunForgeXR::ERequest::Off);
 #endif
     if (IsValid(ScorePlaying)) ScorePlaying->Stop();
-    if (IsValid(GuidePlaying)) GuidePlaying->Stop();
+    Guide->ResetGuide();
     if (IsValid(GateLevel)) GateLevel->SetIsRequestingUnloadAndRemoval(true);
     Super::EndPlay(Reason);
 }

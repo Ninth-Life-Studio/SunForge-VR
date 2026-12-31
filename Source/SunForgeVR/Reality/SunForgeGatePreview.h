@@ -98,9 +98,8 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> FrameMat;
     UPROPERTY() TObjectPtr<USoundWave> Music;
     UPROPERTY() TObjectPtr<USoundWave> Visitor;
-    UPROPERTY() TObjectPtr<USoundWave> Guide;
+    UPROPERTY() TObjectPtr<class USunForgeGuide> Guide;
     UPROPERTY() TObjectPtr<class UAudioComponent> ScorePlaying;
-    UPROPERTY() TObjectPtr<class UAudioComponent> GuidePlaying;
     bool bVisitorPlayed = false;
     bool bGuidePlayed = false;
     UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> SpillMat;
@@ -145,6 +144,8 @@ private:
     bool bInspect = false;
     bool bDetails = false;
     bool bSunStudy = false;
+    bool bDialogue = false;
+    bool bRecordMix = false;
     bool bExitReview = false;
     int32 ReelLift = INDEX_NONE;
 #endif
